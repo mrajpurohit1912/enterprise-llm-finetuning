@@ -147,3 +147,23 @@ class ConsolePresenter:
     def render_error(title: str, message: str) -> None:
         """Render domain or fatal error message to stderr."""
         print(f"[{title}] {message}", file=sys.stderr)
+    @staticmethod
+    def render_server_header(
+        host: str,
+        port: int,
+        model_path: str,
+        engine: str = "transformers",
+        quantization: str | None = None,
+    ) -> None:
+        """Render inference server startup banner with endpoints."""
+        print("\n=======================================================")
+        print("        OPENAI-COMPATIBLE LLM INFERENCE SERVER         ")
+        print("=======================================================")
+        print(f"Model Path        : {model_path}")
+        print(f"Inference Engine  : {engine.upper()}")
+        print(f"Quantization Mode : {quantization.upper() if quantization else 'NATIVE'}")
+        print(f"Listening Address : http://{host}:{port}")
+        print(f"Health Endpoint   : http://{host}:{port}/health")
+        print(f"Models Endpoint   : http://{host}:{port}/v1/models")
+        print(f"Chat Completions  : http://{host}:{port}/v1/chat/completions")
+        print("=======================================================\n")

@@ -80,6 +80,16 @@ class TestPresentationLayer(unittest.TestCase):
         self.assertTrue(args.eval_only)
         self.assertEqual(args.remote_job_id, "job123")
 
+    def test_parse_args_serve_flags(self) -> None:
+        """Serving flags should properly populate the namespace."""
+        args = parse_args(
+            ["--serve", "--host", "127.0.0.1", "--port", "9000", "--model-path", "test/model"]
+        )
+        self.assertTrue(args.serve)
+        self.assertEqual(args.host, "127.0.0.1")
+        self.assertEqual(args.port, 9000)
+        self.assertEqual(args.model_path, "test/model")
+
     # -------------------------------------------------------------------------
     # ConsolePresenter Tests
     # -------------------------------------------------------------------------
@@ -285,6 +295,47 @@ class TestPresentationLayer(unittest.TestCase):
         self.assertEqual(exit_code, 130)
         mock_presenter.render_error.assert_called_once_with(
             "Aborted", "Execution cancelled by user."
+        )
+
+    @patch("src.presentation.cli.handle_serve_action")
+    def test_run_cli_serve_dispatch(self, mock_handle_serve: MagicMock) -> None:
+        """run_cli should dispatch to handle_serve_action when --serve is passed."""
+        mock_handle_serve.return_value = 0
+        exit_code = run_cli(["--serve", "--port", "8000"])
+        self.assertEqual(exit_code, 0)
+        mock_handle_serve.assert_called_once()
+
+    @patch("src.presentation.handlers.uvicorn.run")
+    @patch("src.presentation.handlers.create_app")
+    def test_handle_serve_action(
+        self, mock_create_app: MagicMock, mock_uvicorn_run: MagicMock
+    ) -> None:
+        """handle_serve_action initializes app and calls uvicorn.run."""
+        from src.presentation.handlers import handle_serve_action
+
+        args = argparse.Namespace(
+            serve=True,
+            host="127.0.0.1",
+            port=8080,
+            model_path="test/llama",
+            log_level="INFO",
+        )
+        mock_app = MagicMock()
+        mock_create_app.return_value = mock_app
+        mock_presenter = MagicMock()
+
+        exit_code = handle_serve_action(args, presenter=mock_presenter)
+        self.assertEqual(exit_code, 0)
+        mock_create_app.assert_called_once_with(
+            model_path="test/llama",
+            engine_type="transformers",
+            quantization=None,
+            max_model_len=1024,
+            gpu_memory_utilization=0.90,
+            cpu_offload_gb=0.0,
+        )
+        mock_uvicorn_run.assert_called_once_with(
+            mock_app, host="127.0.0.1", port=8080, log_level="info"
         )
 
     @patch("src.presentation.cli.run_cli")

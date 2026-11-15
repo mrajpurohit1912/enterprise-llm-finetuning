@@ -16,6 +16,7 @@ from src.domain.schemas.inference_schema import (
     ChatMessage,
 )
 from src.infrastructure.factories.inference_factory import InferenceEngineFactory
+from src.infrastructure.inference.transformers_engine import TransformersInferenceEngine
 from src.infrastructure.inference.vllm_engine import VLLMInferenceEngine
 
 
@@ -46,6 +47,17 @@ class TestInferenceEngineFactory(unittest.TestCase):
         engine = InferenceEngineFactory.get_engine("DUMMY")
         self.assertIsInstance(engine, DummyEngine)
         self.assertEqual(engine.engine_name, "dummy")
+
+    @patch("src.infrastructure.inference.transformers_engine.AutoModelForCausalLM.from_pretrained")
+    @patch("src.infrastructure.inference.transformers_engine.AutoTokenizer.from_pretrained")
+    def test_factory_resolves_transformers(
+        self, mock_tok: MagicMock, mock_model: MagicMock
+    ) -> None:
+        mock_model.return_value = MagicMock()
+        mock_tok.return_value = MagicMock()
+        engine = InferenceEngineFactory.get_engine("transformers", model_path="mock/model")
+        self.assertIsInstance(engine, TransformersInferenceEngine)
+        self.assertEqual(engine.engine_name, "transformers")
 
 
 class TestVLLMInferenceEngine(unittest.IsolatedAsyncioTestCase):
@@ -147,5 +159,57 @@ class TestVLLMInferenceEngine(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(chunks[1].choices[0].finish_reason, "stop")
 
 
+class TestTransformersInferenceEngine(unittest.IsolatedAsyncioTestCase):
+    """Unit tests for TransformersInferenceEngine with mocked HuggingFace models."""
+
+    @patch("src.infrastructure.inference.transformers_engine.AutoModelForCausalLM.from_pretrained")
+    @patch("src.infrastructure.inference.transformers_engine.AutoTokenizer.from_pretrained")
+    def setUp(self, mock_tok: MagicMock, mock_model: MagicMock) -> None:
+        self.mock_model = MagicMock()
+        self.mock_model.device = "cuda:0"
+        mock_model.return_value = self.mock_model
+
+        self.mock_tokenizer = MagicMock()
+        self.mock_tokenizer.apply_chat_template.return_value = "<|user|>Hello<|assistant|>"
+        self.mock_tokenizer.pad_token_id = 0
+        self.mock_tokenizer.eos_token_id = 0
+        mock_tok.return_value = self.mock_tokenizer
+
+        self.engine = TransformersInferenceEngine(
+            model_path="mock/llama",
+            quantization="4bit",
+        )
+
+    def test_engine_name(self) -> None:
+        self.assertEqual(self.engine.engine_name, "transformers")
+
+    async def test_generate_success(self) -> None:
+        import torch
+
+        # Mock tokenizer encode
+        mock_inputs = MagicMock()
+        mock_inputs.input_ids = torch.tensor([[1, 2, 3]])
+        mock_inputs.attention_mask = torch.tensor([[1, 1, 1]])
+        self.mock_tokenizer.return_value.to.return_value = mock_inputs
+
+        # Mock model generate output: prompt (1, 2, 3) + completion (4, 5)
+        self.mock_model.generate.return_value = torch.tensor([[1, 2, 3, 4, 5]])
+        self.mock_tokenizer.decode.return_value = "Generated financial answer"
+
+        req = ChatCompletionRequest(
+            messages=[ChatMessage(role="user", content="Hello")],
+            temperature=0.7,
+            max_tokens=50,
+        )
+
+        response = await self.engine.generate(req)
+        self.assertTrue(response.id.startswith("chatcmpl-"))
+        self.assertEqual(response.choices[0].message.content, "Generated financial answer")
+        self.assertEqual(response.usage.prompt_tokens, 3)
+        self.assertEqual(response.usage.completion_tokens, 2)
+        self.assertEqual(response.usage.total_tokens, 5)
+
+
 if __name__ == "__main__":
     unittest.main()
+

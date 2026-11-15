@@ -7,6 +7,7 @@ from typing import Any, ClassVar
 
 from src.domain.exceptions import ConfigurationError
 from src.domain.interfaces.inference_engine import IInferenceEngine
+from src.infrastructure.inference.transformers_engine import TransformersInferenceEngine
 from src.infrastructure.inference.vllm_engine import VLLMInferenceEngine
 
 
@@ -14,6 +15,7 @@ class InferenceEngineFactory:
     """Factory creating inference engine instances following Open-Closed Principle."""
 
     _registry: ClassVar[dict[str, type[IInferenceEngine]]] = {
+        "transformers": TransformersInferenceEngine,
         "vllm": VLLMInferenceEngine,
     }
 

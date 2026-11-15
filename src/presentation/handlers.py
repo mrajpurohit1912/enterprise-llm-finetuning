@@ -9,17 +9,20 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+import uvicorn
+
 from src.domain.schemas.compute_schema import RemoteJobStatus
 from src.domain.schemas.config_schema import ExperimentConfig
-from src.domain.schemas.evaluation_schema import EvaluationResult 
+from src.domain.schemas.evaluation_schema import EvaluationResult
 from src.infrastructure.config.yaml_loader import YamlConfigLoader
 from src.presentation.composition_root import (
     build_merge_usecase,
+    build_register_usecase,
     build_remote_usecases,
     build_train_pipeline,
-    build_register_usecase,
 )
 from src.presentation.presenter import ConsolePresenter
+from src.presentation.server import create_app
 
 
 def is_remote_action(args: argparse.Namespace) -> bool:
@@ -141,3 +144,39 @@ def handle_pipeline_action(
     result = pipeline.run(eval_only=eval_only)
     presenter.render_pipeline_summary(result)
     return 0
+
+def handle_serve_action(
+    args: argparse.Namespace,
+    presenter: ConsolePresenter | None = None,
+) -> int:
+    """Launch the OpenAI-compatible HTTP inference server."""
+    presenter = presenter or ConsolePresenter()
+    quant_val = getattr(args, "quantization", None)
+    if quant_val and quant_val.lower() in ("none", "null"):
+        quant_val = None
+
+    engine_val = getattr(args, "engine", "transformers")
+    max_len = getattr(args, "max_model_len", 1024)
+    gpu_util = getattr(args, "gpu_memory_utilization", 0.90)
+    cpu_offload = getattr(args, "cpu_offload_gb", 0.0)
+
+    presenter.render_server_header(
+        host=args.host,
+        port=args.port,
+        model_path=args.model_path,
+        engine=engine_val,
+        quantization=quant_val,
+    )
+
+    app = create_app(
+        model_path=args.model_path,
+        engine_type=engine_val,
+        quantization=quant_val,
+        max_model_len=max_len,
+        gpu_memory_utilization=gpu_util,
+        cpu_offload_gb=cpu_offload,
+    )
+
+    uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level.lower())
+    return 0
+

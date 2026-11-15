@@ -6,6 +6,7 @@ vLLM production inference engine adapter optimized for local GPUs (e.g. RTX 4050
 import time
 import uuid
 from collections.abc import AsyncIterator
+from typing import Any
 
 from transformers import AutoTokenizer
 from vllm import AsyncEngineArgs, AsyncLLMEngine, SamplingParams
@@ -33,11 +34,13 @@ class VLLMInferenceEngine(IInferenceEngine):
     def __init__(
         self,
         model_path: str,
-        quantization: str | None = "bitsandbytes",
-        max_model_len: int = 2048,
-        gpu_memory_utilization: float = 0.80,
+        quantization: str | None = None,
+        max_model_len: int = 1024,
+        gpu_memory_utilization: float = 0.90,
+        cpu_offload_gb: float = 0.0,
         enable_lora: bool = True,
         max_lora_rank: int = 64,
+        **kwargs: Any,
     ) -> None:
         self.model_path = model_path
         self._tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=False)
@@ -47,6 +50,7 @@ class VLLMInferenceEngine(IInferenceEngine):
             quantization=quantization,
             max_model_len=max_model_len,
             gpu_memory_utilization=gpu_memory_utilization,
+            cpu_offload_gb=cpu_offload_gb,
             tensor_parallel_size=1,
             enforce_eager=True,
             enable_lora=enable_lora,

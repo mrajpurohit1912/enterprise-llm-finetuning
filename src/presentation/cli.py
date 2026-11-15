@@ -20,6 +20,7 @@ from src.presentation.handlers import (
     handle_model_registry_action,
     handle_pipeline_action,
     handle_remote_action,
+    handle_serve_action,
     is_remote_action,
 )
 from src.presentation.presenter import ConsolePresenter
@@ -101,6 +102,61 @@ def parse_args(args: Sequence[str] | None = None) -> argparse.Namespace:
         default="kaggle",
         help="Remote compute backend provider ('kaggle')",
     )
+    parser.add_argument(
+        "--serve",
+        action="store_true",
+        help="Launch OpenAI-compatible HTTP inference server",
+    )
+    parser.add_argument(
+        "--engine",
+        type=str,
+        choices=["transformers", "vllm"],
+        default="transformers",
+        help="Inference engine backend ('transformers' for 4-bit bitsandbytes, 'vllm' for high throughput)",
+    )
+    parser.add_argument(
+        "--host",
+        type=str,
+        default="0.0.0.0",
+        help="Host address to bind inference server to",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=8000,
+        help="Port to bind inference server to",
+    )
+    parser.add_argument(
+        "--model-path",
+        type=str,
+        default="mrajpurohit1912/Llama-3.2-3B-Instruct-finqa-LoRA",
+        help="Foundation or fine-tuned model path to serve",
+    )
+    parser.add_argument(
+        "--quantization",
+        type=str,
+        default="4bit",
+        choices=["4bit", "8bit", "awq", "gptq", "fp8", "compressed-tensors", "none", None],
+        help="Quantization format ('4bit'/'8bit' for transformers; 'awq'/'gptq' for vllm; 'none' for native)",
+    )
+    parser.add_argument(
+        "--max-model-len",
+        type=int,
+        default=1024,
+        help="Maximum context sequence length in tokens",
+    )
+    parser.add_argument(
+        "--gpu-memory-utilization",
+        type=float,
+        default=0.90,
+        help="Fraction of GPU VRAM allocated to inference engine (0.0 to 1.0)",
+    )
+    parser.add_argument(
+        "--cpu-offload-gb",
+        type=float,
+        default=0.0,
+        help="Gigabytes of model parameters to offload to CPU RAM (e.g. 3.0 for 3B on small GPUs)",
+    )
     return parser.parse_args(args)
 
 
@@ -119,6 +175,9 @@ def run_cli(
     config_path = Path(args.config)
 
     try:
+        if args.serve:
+            return handle_serve_action(args, presenter=presenter)
+
         if is_remote_action(args):
             return handle_remote_action(args, config_path, presenter=presenter)
 
