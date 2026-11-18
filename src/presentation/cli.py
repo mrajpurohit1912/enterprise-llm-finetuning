@@ -111,50 +111,50 @@ def parse_args(args: Sequence[str] | None = None) -> argparse.Namespace:
         "--engine",
         type=str,
         choices=["transformers", "vllm"],
-        default="transformers",
+        default=None,
         help="Inference engine backend ('transformers' for 4-bit bitsandbytes, 'vllm' for high throughput)",
     )
     parser.add_argument(
         "--host",
         type=str,
-        default="0.0.0.0",
+        default=None,
         help="Host address to bind inference server to",
     )
     parser.add_argument(
         "--port",
         type=int,
-        default=8000,
+        default=None,
         help="Port to bind inference server to",
     )
     parser.add_argument(
         "--model-path",
         type=str,
-        default="mrajpurohit1912/Llama-3.2-3B-Instruct-finqa-LoRA",
+        default=None,
         help="Foundation or fine-tuned model path to serve",
     )
     parser.add_argument(
         "--quantization",
         type=str,
-        default="4bit",
+        default=None,
         choices=["4bit", "8bit", "awq", "gptq", "fp8", "compressed-tensors", "none", None],
         help="Quantization format ('4bit'/'8bit' for transformers; 'awq'/'gptq' for vllm; 'none' for native)",
     )
     parser.add_argument(
         "--max-model-len",
         type=int,
-        default=1024,
+        default=None,
         help="Maximum context sequence length in tokens",
     )
     parser.add_argument(
         "--gpu-memory-utilization",
         type=float,
-        default=0.90,
+        default=None,
         help="Fraction of GPU VRAM allocated to inference engine (0.0 to 1.0)",
     )
     parser.add_argument(
         "--cpu-offload-gb",
         type=float,
-        default=0.0,
+        default=None,
         help="Gigabytes of model parameters to offload to CPU RAM (e.g. 3.0 for 3B on small GPUs)",
     )
     return parser.parse_args(args)
@@ -176,7 +176,13 @@ def run_cli(
 
     try:
         if args.serve:
-            return handle_serve_action(args, presenter=presenter)
+            config = None
+            if config_path.exists():
+                try:
+                    config = YamlConfigLoader(config_path=config_path).load_config()
+                except Exception as exc:  # noqa: BLE001
+                    presenter.render_error("Config Warning", f"Could not load {config_path}: {exc}")
+            return handle_serve_action(args, config=config, presenter=presenter)
 
         if is_remote_action(args):
             return handle_remote_action(args, config_path, presenter=presenter)

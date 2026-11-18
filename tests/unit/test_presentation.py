@@ -338,6 +338,79 @@ class TestPresentationLayer(unittest.TestCase):
             mock_app, host="127.0.0.1", port=8080, log_level="info"
         )
 
+    @patch("src.presentation.handlers.uvicorn.run")
+    @patch("src.presentation.handlers.create_app")
+    def test_handle_serve_action_with_config(
+        self, mock_create_app: MagicMock, mock_uvicorn_run: MagicMock
+    ) -> None:
+        """handle_serve_action reads defaults from config when CLI flags are None."""
+        from src.presentation.handlers import handle_serve_action
+
+        args = argparse.Namespace(
+            serve=True,
+            host=None,
+            port=None,
+            model_path=None,
+            engine=None,
+            quantization=None,
+            max_model_len=None,
+            gpu_memory_utilization=None,
+            cpu_offload_gb=None,
+            log_level="INFO",
+        )
+        mock_app = MagicMock()
+        mock_create_app.return_value = mock_app
+        mock_presenter = MagicMock()
+
+        exit_code = handle_serve_action(args, config=self.sample_config, presenter=mock_presenter)
+        self.assertEqual(exit_code, 0)
+        mock_create_app.assert_called_once_with(
+            model_path=self.sample_config.serving.model_path,
+            engine_type="transformers",
+            quantization="4bit",
+            max_model_len=1024,
+            gpu_memory_utilization=0.90,
+            cpu_offload_gb=0.0,
+        )
+
+    @patch("src.presentation.handlers.uvicorn.run")
+    @patch("src.presentation.handlers.create_app")
+    def test_handle_serve_action_cli_overrides_config(
+        self, mock_create_app: MagicMock, mock_uvicorn_run: MagicMock
+    ) -> None:
+        """CLI arguments must take precedence over YAML config."""
+        from src.presentation.handlers import handle_serve_action
+
+        args = argparse.Namespace(
+            serve=True,
+            host="192.168.1.100",
+            port=9999,
+            model_path="override/model",
+            engine="vllm",
+            quantization="none",
+            max_model_len=2048,
+            gpu_memory_utilization=0.75,
+            cpu_offload_gb=2.5,
+            log_level="DEBUG",
+        )
+        mock_app = MagicMock()
+        mock_create_app.return_value = mock_app
+        mock_presenter = MagicMock()
+
+        exit_code = handle_serve_action(args, config=self.sample_config, presenter=mock_presenter)
+        self.assertEqual(exit_code, 0)
+        mock_create_app.assert_called_once_with(
+            model_path="override/model",
+            engine_type="vllm",
+            quantization=None,
+            max_model_len=2048,
+            gpu_memory_utilization=0.75,
+            cpu_offload_gb=2.5,
+        )
+        mock_uvicorn_run.assert_called_once_with(
+            mock_app, host="192.168.1.100", port=9999, log_level="debug"
+        )
+
     @patch("src.presentation.cli.run_cli")
     def test_main_calls_sys_exit_on_failure(self, mock_run: MagicMock) -> None:
         """main() should invoke sys.exit if run_cli returns non-zero."""

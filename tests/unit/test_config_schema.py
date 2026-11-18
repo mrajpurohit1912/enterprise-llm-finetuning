@@ -5,21 +5,12 @@ Unit tests for domain configuration schemas and Pydantic validation rules.
 
 import unittest
 from pathlib import Path
+
 from pydantic import ValidationError
 
 from src.domain.schemas.config_schema import (
-    ArtifactConfig,
-    DatasetConfig,
     DatasetSourceType,
     ExperimentConfig,
-    ExperimentInfo,
-    HardwareConfig,
-    LLMModelConfig,
-    MonitoringConfig,
-    PEFTConfig,
-    QuantizationConfig,
-    RegistryConfig,
-    TelemetryConfig,
 )
 
 
@@ -165,6 +156,35 @@ class TestConfigSchema(unittest.TestCase):
         self.assertIn("qlora-r32", config.experiment.name)
         # output_dir should be synchronized
         self.assertEqual(config.artifact.output_dir, Path(f"./outputs/{config.experiment.name}"))
+
+    def test_serving_config_defaults_and_auto_resolution(self) -> None:
+        """ServingConfig should auto-populate and resolve model_path from registry."""
+        config = ExperimentConfig.model_validate(self.valid_data)
+        self.assertIsNotNone(config.serving)
+        self.assertEqual(config.serving.engine, "transformers")
+        self.assertEqual(config.serving.port, 8000)
+        self.assertEqual(config.serving.quantization, "4bit")
+        # In self.valid_data, registry.model_name is "test-model"
+        self.assertEqual(config.serving.model_path, "test-model")
+
+    def test_serving_config_explicit_model_path(self) -> None:
+        """Explicit serving.model_path should override registry fallback."""
+        data = dict(self.valid_data)
+        data["serving"] = {
+            "engine": "vllm",
+            "model_path": "custom/model-path",
+            "quantization": "none",
+            "port": 9000,
+            "max_model_len": 2048,
+            "cpu_offload_gb": 4.0,
+        }
+        config = ExperimentConfig.model_validate(data)
+        self.assertEqual(config.serving.engine, "vllm")
+        self.assertEqual(config.serving.model_path, "custom/model-path")
+        self.assertEqual(config.serving.quantization, "none")
+        self.assertEqual(config.serving.port, 9000)
+        self.assertEqual(config.serving.max_model_len, 2048)
+        self.assertEqual(config.serving.cpu_offload_gb, 4.0)
 
 
 if __name__ == "__main__":

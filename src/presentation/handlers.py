@@ -147,29 +147,74 @@ def handle_pipeline_action(
 
 def handle_serve_action(
     args: argparse.Namespace,
+    config: ExperimentConfig | None = None,
     presenter: ConsolePresenter | None = None,
 ) -> int:
-    """Launch the OpenAI-compatible HTTP inference server."""
+    """Launch the OpenAI-compatible HTTP inference server with hierarchical config resolution."""
     presenter = presenter or ConsolePresenter()
-    quant_val = getattr(args, "quantization", None)
-    if quant_val and quant_val.lower() in ("none", "null"):
+    serving_cfg = config.serving if config and hasattr(config, "serving") else None
+
+    # Precedence: Explicit CLI flag > YAML serving config > Fallback default
+    engine_val = getattr(args, "engine", None) or (serving_cfg.engine if serving_cfg else "transformers")
+
+    model_path = (
+        getattr(args, "model_path", None)
+        or (serving_cfg.model_path if serving_cfg and serving_cfg.model_path else None)
+        or (config.registry.model_name if config and config.registry.model_name != "my-finetuned-model" else None)
+        or (config.llm_model.llm_model_id if config else None)
+        or "mrajpurohit1912/Llama-3.2-3B-Instruct-finqa-LoRA"
+    )
+
+    quant_raw = getattr(args, "quantization", None)
+    if quant_raw is None and serving_cfg:
+        quant_raw = serving_cfg.quantization
+
+    if quant_raw and str(quant_raw).lower() in ("none", "null"):
+        quant_val = None
+    elif quant_raw is not None:
+        quant_val = str(quant_raw)
+    else:
         quant_val = None
 
-    engine_val = getattr(args, "engine", "transformers")
-    max_len = getattr(args, "max_model_len", 1024)
-    gpu_util = getattr(args, "gpu_memory_utilization", 0.90)
-    cpu_offload = getattr(args, "cpu_offload_gb", 0.0)
+    host = getattr(args, "host", None) or (serving_cfg.host if serving_cfg else "0.0.0.0")
+
+    port_arg = getattr(args, "port", None)
+    port = port_arg if port_arg is not None else (serving_cfg.port if serving_cfg else 8000)
+
+    max_len_arg = getattr(args, "max_model_len", None)
+    max_len = (
+        max_len_arg
+        if max_len_arg is not None
+        else (serving_cfg.max_model_len if serving_cfg else 1024)
+    )
+
+    gpu_util_arg = getattr(args, "gpu_memory_utilization", None)
+    gpu_util = (
+        gpu_util_arg
+        if gpu_util_arg is not None
+        else (serving_cfg.gpu_memory_utilization if serving_cfg else 0.90)
+    )
+
+    cpu_offload_arg = getattr(args, "cpu_offload_gb", None)
+    cpu_offload = (
+        cpu_offload_arg
+        if cpu_offload_arg is not None
+        else (serving_cfg.cpu_offload_gb if serving_cfg else 0.0)
+    )
+
+    log_level = getattr(args, "log_level", "INFO")
+    log_level = log_level.lower() if log_level else "info"
 
     presenter.render_server_header(
-        host=args.host,
-        port=args.port,
-        model_path=args.model_path,
+        host=host,
+        port=port,
+        model_path=model_path,
         engine=engine_val,
         quantization=quant_val,
     )
 
     app = create_app(
-        model_path=args.model_path,
+        model_path=model_path,
         engine_type=engine_val,
         quantization=quant_val,
         max_model_len=max_len,
@@ -177,6 +222,6 @@ def handle_serve_action(
         cpu_offload_gb=cpu_offload,
     )
 
-    uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level.lower())
+    uvicorn.run(app, host=host, port=port, log_level=log_level)
     return 0
 
