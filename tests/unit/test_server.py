@@ -51,6 +51,12 @@ class TestInferenceServer(unittest.TestCase):
         self.assertEqual(data["status"], "healthy")
         self.assertEqual(data["model"], "mock/llama-3.2-3b")
 
+    def test_metrics_endpoint(self) -> None:
+        """GET /metrics returns Prometheus scraped metrics."""
+        response = self.client.get("/metrics")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("python_gc_objects_collected_total", response.text)
+
     def test_list_models_endpoint(self) -> None:
         """GET /v1/models returns OpenAI-compliant model list."""
         response = self.client.get("/v1/models")

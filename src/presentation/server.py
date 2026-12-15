@@ -12,6 +12,7 @@ import torch
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
+from prometheus_fastapi_instrumentator import Instrumentator
 
 from src.application.usecases.generate_completion_usecase import (
     GenerateCompletionUseCase,
@@ -81,6 +82,9 @@ def create_app(
         version="0.1.0",
         lifespan=lifespan,
     )
+
+    # Expose Prometheus /metrics endpoint for scrapers (e.g. Grafana Alloy)
+    Instrumentator().instrument(app).expose(app, endpoint="/metrics", tags=["Monitoring"])
 
     # Enable CORS for local dashboards or frontend apps
     app.add_middleware(

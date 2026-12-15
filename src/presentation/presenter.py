@@ -164,6 +164,7 @@ class ConsolePresenter:
         print(f"Quantization Mode : {quantization.upper() if quantization else 'NATIVE'}")
         print(f"Listening Address : http://{host}:{port}")
         print(f"Health Endpoint   : http://{host}:{port}/health")
+        print(f"Metrics Endpoint  : http://{host}:{port}/metrics")
         print(f"Models Endpoint   : http://{host}:{port}/v1/models")
         print(f"Chat Completions  : http://{host}:{port}/v1/chat/completions")
         print("=======================================================\n")
