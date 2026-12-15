@@ -24,3 +24,5 @@ class TrainPipelineResult:
     tokenizer: Optional[Any] = field(default=None, repr=False)
     evaluation: Optional[Any] = None
     registered_model_uri: Optional[str] = None
+    run_id: Optional[str] = None
+    manifest_path: Optional[str] = None

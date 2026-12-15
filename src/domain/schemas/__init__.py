@@ -40,6 +40,15 @@ from src.domain.schemas.inference_schema import (
     ChatMessage,
     UsageInfo,
 )
+from src.domain.schemas.pipeline_run_metadata import (
+    EnvironmentMetadata,
+    PipelineRunManifest,
+    PipelineRunState,
+    PipelineRunStateRecord,
+    PipelineStage,
+    StageStateRecord,
+    StageStatus,
+)
 from src.domain.schemas.pipeline_schema import TrainPipelineResult
 
 __all__ = [
@@ -53,6 +62,7 @@ __all__ = [
     "ChatMessage",
     "DatasetConfig",
     "DatasetSourceType",
+    "EnvironmentMetadata",
     "EvaluationConfig",
     "EvaluationResult",
     "EvaluationSample",
@@ -64,10 +74,16 @@ __all__ = [
     "MetricScores",
     "MonitoringConfig",
     "PEFTConfig",
+    "PipelineRunManifest",
+    "PipelineRunState",
+    "PipelineRunStateRecord",
+    "PipelineStage",
     "QuantizationConfig",
     "RegistryConfig",
     "RemoteJobResult",
     "RemoteJobStatus",
+    "StageStateRecord",
+    "StageStatus",
     "TaskType",
     "TelemetryConfig",
     "TrainPipelineResult",
