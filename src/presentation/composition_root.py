@@ -4,6 +4,8 @@ Enterprise Composition Root for assembling the dependency graph.
 Wires domain factories, infrastructure adapters, and application use cases.
 """
 
+from pathlib import Path
+
 from src.application.usecases.evaluate_model_usecase import EvaluateModelUseCase
 from src.application.usecases.merge_model_usecase import MergeModelUseCase
 from src.application.usecases.register_model_usecase import RegisterModelUseCase
@@ -18,6 +20,7 @@ from src.infrastructure.factories.compute_factory import ComputeProviderFactory
 from src.infrastructure.factories.dataset_factory import DatasetLoaderFactory
 from src.infrastructure.factories.evaluator_factory import EvaluatorFactory
 from src.infrastructure.factories.registry_factory import ModelRegistryFactory
+from src.infrastructure.factories.run_tracker_factory import RunTrackerFactory
 from src.infrastructure.factories.trainer_factory import TrainerFactory
 from src.infrastructure.huggingface.huggingface_tokenizer import HuggingFaceTokenizer
 from src.infrastructure.llm_model_loader.transformers_llm_model_loader import (
@@ -75,6 +78,14 @@ def build_train_pipeline(
         registry = ModelRegistryFactory.get_registry(config.registry.registry_type)
         register_model_usecase = RegisterModelUseCase(registry=registry)
 
+    base_outputs_dir = Path(config.artifact.output_dir).parent
+    if not str(base_outputs_dir) or str(base_outputs_dir) == ".":
+        base_outputs_dir = Path("outputs")
+    run_tracker = RunTrackerFactory.get_tracker(
+        "filesystem",
+        base_outputs_dir=base_outputs_dir,
+    )
+
     return TrainPipelineUsecase(
         config_loader=config_loader,
         dataset_loader_factory=dataset_factory,
@@ -84,6 +95,7 @@ def build_train_pipeline(
         merging_model_usecase=merge_model_usecase,
         register_model_usecase=register_model_usecase,
         callbacks=callbacks,
+        run_tracker=run_tracker,
     )
 
 

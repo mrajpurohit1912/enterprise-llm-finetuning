@@ -127,6 +127,22 @@ class TestPresentationLayer(unittest.TestCase):
             ConsolePresenter.render_pipeline_summary(result)
             self.assertTrue(mock_print.called)
 
+    def test_render_pipeline_summary_displays_run_id_and_manifest(self) -> None:
+        """Render pipeline summary should print Run ID and Run Manifest when present."""
+        result = TrainPipelineResult(
+            experiment_name="test-exp",
+            status="SUCCESS",
+            output_dir="outputs/test-exp/runs/run_123",
+            duration_seconds=3.2,
+            run_id="run_123",
+            manifest_path="outputs/test-exp/runs/run_123/manifest.json",
+        )
+        with patch("builtins.print") as mock_print:
+            ConsolePresenter.render_pipeline_summary(result)
+            printed = "\n".join(str(call.args[0]) for call in mock_print.call_args_list)
+            self.assertIn("run_123", printed)
+            self.assertIn("manifest.json", printed)
+
     def test_render_error(self) -> None:
         """Error rendering should output to stderr."""
         with patch("sys.stderr.write") as mock_stderr:
@@ -174,6 +190,7 @@ class TestPresentationLayer(unittest.TestCase):
         mock_loader = MagicMock()
         pipeline = build_train_pipeline(self.sample_config, mock_loader)
         self.assertIsNotNone(pipeline)
+        self.assertIsNotNone(pipeline.run_tracker)
 
     # -------------------------------------------------------------------------
     # Action Handlers Tests

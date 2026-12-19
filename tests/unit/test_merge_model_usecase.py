@@ -81,6 +81,38 @@ class TestMergeModelUseCase(unittest.TestCase):
 
         self.assertIn("Failed to merge model", str(ctx.exception))
 
+    @patch("pathlib.Path.exists")
+    def test_merge_with_explicit_output_and_adapter_dir(
+        self, mock_exists: MagicMock
+    ) -> None:
+        mock_exists.return_value = True
+        mock_base_model = MagicMock()
+        mock_peft_model = MagicMock()
+        mock_tokenizer = MagicMock()
+
+        self.mock_model_loader.load_base_model.return_value = mock_base_model
+        self.mock_model_loader.load_adapters.return_value = mock_peft_model
+        self.mock_tokenizer_loader.get_tokenizer.return_value = mock_tokenizer
+
+        usecase = MergeModelUseCase(
+            config=self.config,
+            model_loader=self.mock_model_loader,
+            tokenizer_loader=self.mock_tokenizer_loader,
+        )
+
+        run_dir = Path("outputs/test-merge-exp/runs/run_abc")
+        parent_adapter_dir = Path("outputs/test-merge-exp/runs/run_parent")
+        with patch("pathlib.Path.mkdir"):
+            export_path = usecase.execute(
+                output_dir=run_dir,
+                adapter_dir=parent_adapter_dir,
+            )
+
+        self.mock_model_loader.load_adapters.assert_called_once_with(
+            mock_base_model, parent_adapter_dir
+        )
+        self.assertEqual(export_path, run_dir / "merged_model")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -147,6 +147,22 @@ class TestMonitoring(unittest.TestCase):
             self.assertEqual(mock_table_instance.add_data.call_count, 2)
             WandbTracker._is_active = False
 
+    def test_wandb_tracker_update_run_metadata(self) -> None:
+        mock_run = MagicMock()
+        with patch("wandb.run", mock_run):
+            WandbTracker._is_active = True
+            WandbTracker.update_run_metadata({"pipeline_run_id": "run_123"})
+            mock_run.config.update.assert_called_once_with(
+                {"pipeline_run_id": "run_123"},
+                allow_val_change=True,
+            )
+            WandbTracker._is_active = False
+
+    def test_wandb_tracker_update_run_metadata_noop_when_inactive(self) -> None:
+        with patch("wandb.run", None):
+            WandbTracker._is_active = False
+            WandbTracker.update_run_metadata({"pipeline_run_id": "run_123"})
+
 
 
 if __name__ == "__main__":

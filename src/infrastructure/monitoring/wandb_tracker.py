@@ -4,7 +4,7 @@ Weights & Biases experiment tracking session manager.
 """
 
 import logging
-from typing import Any, Dict, Optional
+from typing import Any
 
 from src.domain.schemas.evaluation_schema import EvaluationResult
 
@@ -20,8 +20,8 @@ class WandbTracker:
     def init(
         cls,
         project: str,
-        run_name: Optional[str] = None,
-        config: Optional[Dict[str, Any]] = None,
+        run_name: str | None = None,
+        config: dict[str, Any] | None = None,
         enabled: bool = True,
     ) -> bool:
         """
@@ -60,6 +60,25 @@ class WandbTracker:
             return False
 
     @classmethod
+    def update_run_metadata(cls, metadata: dict[str, Any]) -> None:
+        """
+        Attach pipeline correlation metadata (e.g. pipeline_run_id, input_fingerprint,
+        parent_run_id) to the active W&B run config if tracking is enabled.
+        """
+        if not metadata:
+            return
+        try:
+            import wandb
+
+            if not cls._is_active and wandb.run is None:
+                return
+            if wandb.run is not None:
+                wandb.run.config.update(metadata, allow_val_change=True)
+                logger.debug("Updated active W&B run metadata: %s", list(metadata.keys()))
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("Failed to update W&B run metadata: %s", exc)
+
+    @classmethod
     def finish(cls) -> None:
         """Finish the active W&B run cleanly."""
         try:
@@ -85,7 +104,7 @@ class WandbTracker:
                 logger.debug("W&B is not active; skipping evaluation summary logging.")
                 return
 
-            summary_payload: Dict[str, Any] = {
+            summary_payload: dict[str, Any] = {
                 "eval/exact_match": eval_result.metrics.exact_match,
                 "eval/f1_score": eval_result.metrics.f1_score,
                 "eval/rouge_l": eval_result.metrics.rouge_l or 0.0,

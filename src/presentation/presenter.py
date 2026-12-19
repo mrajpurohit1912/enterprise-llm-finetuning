@@ -81,9 +81,13 @@ class ConsolePresenter:
         print("          FINE-TUNING PIPELINE RUN SUMMARY             ")
         print("=======================================================")
         print(f"Experiment Name   : {result.experiment_name}")
+        if result.run_id:
+            print(f"Run ID            : {result.run_id}")
         print(f"Execution Status  : {result.status}")
         print(f"Elapsed Time      : {result.duration_seconds}s")
         print(f"Artifacts Output  : {result.output_dir}")
+        if result.manifest_path:
+            print(f"Run Manifest      : {result.manifest_path}")
         if result.registered_model_uri:
             print(f"Registered Model  : {result.registered_model_uri}")
         if result.train_loss is not None:

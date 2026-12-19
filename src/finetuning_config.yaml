@@ -3,7 +3,7 @@
 # ==============================================================================
 
 experiment:
-  name: "Llama-3.2-3B-Instruct_flare-finqa_qlora-evaluation"
+  name: "Llama-3.2-3B-Instruct_flare-finqa_qlora"
   project: "enterprise-llm-finetuning"
   seed: 42
   tags:
