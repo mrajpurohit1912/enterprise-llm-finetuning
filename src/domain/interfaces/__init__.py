@@ -17,6 +17,7 @@ from src.domain.interfaces.model_registry import (
     ModelRegistryBase,
 )
 from src.domain.interfaces.prompt_formatter import PromptFormatterBase
+from src.domain.interfaces.run_tracker import IRunTracker
 from src.domain.interfaces.sample_extractor import ISampleExtractor
 from src.domain.interfaces.tokenizer import TokenizerBase
 from src.domain.interfaces.trainer import TrainerBase
@@ -29,6 +30,7 @@ __all__ = [
     "IComputerProvder",
     "IInferenceEngine",
     "IModelRegistry",
+    "IRunTracker",
     "ISampleExtractor",
     "InferenceEngineBase",
     "ModelLoaderBase",

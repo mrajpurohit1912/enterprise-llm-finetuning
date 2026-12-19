@@ -8,6 +8,7 @@ from src.infrastructure.factories.dataset_factory import DatasetLoaderFactory
 from src.infrastructure.factories.evaluator_factory import EvaluatorFactory
 from src.infrastructure.factories.inference_factory import InferenceEngineFactory
 from src.infrastructure.factories.registry_factory import ModelRegistryFactory
+from src.infrastructure.factories.run_tracker_factory import RunTrackerFactory
 from src.infrastructure.factories.trainer_factory import TrainerFactory
 
 __all__ = [
@@ -16,6 +17,7 @@ __all__ = [
     "EvaluatorFactory",
     "InferenceEngineFactory",
     "ModelRegistryFactory",
+    "RunTrackerFactory",
     "TrainerFactory",
 ]
 

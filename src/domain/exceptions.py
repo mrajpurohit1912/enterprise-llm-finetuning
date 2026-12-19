@@ -51,3 +51,7 @@ class ModelRegistryError(DomainError):
 class ModelInferenceError(DomainError):
     """Raised when model serving, prompt formatting, or token generation fails."""
 
+class RunTrackingError(DomainError):
+    """Raised when run tracking fails."""
+
+

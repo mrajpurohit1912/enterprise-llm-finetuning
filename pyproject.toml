@@ -46,6 +46,7 @@ finetune = "src.presentation.cli:main"
 
 [dependency-groups]
 dev = [
+    "basedpyright>=1.40.2",
     "ipykernel>=7.3.0",
     "kaggle>=2.2.4",
     "ruff>=0.16.6",
