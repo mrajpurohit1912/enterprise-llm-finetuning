@@ -213,6 +213,24 @@ class TestPresentationLayer(unittest.TestCase):
         )
         self.assertTrue(is_remote_action(args_yes))
 
+    @patch("src.presentation.composition_root.DatasetLoaderFactory")
+    @patch("src.presentation.composition_root.HuggingFaceTokenizer")
+    @patch("src.presentation.composition_root.TrainerFactory.get_trainer")
+    @patch("src.presentation.composition_root.EvaluatorFactory.get_evaluator")
+    @patch("src.presentation.composition_root.TransformerLlmModelLoader")
+    def test_build_train_pipeline_skips_run_tracker_on_non_zero_rank(
+        self,
+        mock_llm: MagicMock,
+        mock_eval_fac: MagicMock,
+        mock_trainer_fac: MagicMock,
+        mock_tok: MagicMock,
+        mock_ds: MagicMock,
+    ) -> None:
+        """DDP non-zero ranks should not instantiate a competing FileSystemRunTracker."""
+        with patch.dict("os.environ", {"RANK": "1"}, clear=False):
+            pipeline = build_train_pipeline(self.sample_config, MagicMock())
+        self.assertIsNone(pipeline.run_tracker)
+
     @patch("src.presentation.handlers.build_merge_usecase")
     def test_handle_merge_action(self, mock_build: MagicMock) -> None:
         """handle_merge_action delegates to MergeModelUseCase."""
@@ -322,8 +340,8 @@ class TestPresentationLayer(unittest.TestCase):
         self.assertEqual(exit_code, 0)
         mock_handle_serve.assert_called_once()
 
-    @patch("src.presentation.handlers.uvicorn.run")
-    @patch("src.presentation.handlers.create_app")
+    @patch("uvicorn.run")
+    @patch("src.presentation.server.create_app")
     def test_handle_serve_action(
         self, mock_create_app: MagicMock, mock_uvicorn_run: MagicMock
     ) -> None:
@@ -355,8 +373,8 @@ class TestPresentationLayer(unittest.TestCase):
             mock_app, host="127.0.0.1", port=8080, log_level="info"
         )
 
-    @patch("src.presentation.handlers.uvicorn.run")
-    @patch("src.presentation.handlers.create_app")
+    @patch("uvicorn.run")
+    @patch("src.presentation.server.create_app")
     def test_handle_serve_action_with_config(
         self, mock_create_app: MagicMock, mock_uvicorn_run: MagicMock
     ) -> None:
@@ -390,8 +408,8 @@ class TestPresentationLayer(unittest.TestCase):
             cpu_offload_gb=0.0,
         )
 
-    @patch("src.presentation.handlers.uvicorn.run")
-    @patch("src.presentation.handlers.create_app")
+    @patch("uvicorn.run")
+    @patch("src.presentation.server.create_app")
     def test_handle_serve_action_cli_overrides_config(
         self, mock_create_app: MagicMock, mock_uvicorn_run: MagicMock
     ) -> None:

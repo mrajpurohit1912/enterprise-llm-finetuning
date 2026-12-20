@@ -4,6 +4,7 @@ Enterprise Composition Root for assembling the dependency graph.
 Wires domain factories, infrastructure adapters, and application use cases.
 """
 
+import os
 from pathlib import Path
 
 from src.application.usecases.evaluate_model_usecase import EvaluateModelUseCase
@@ -78,13 +79,16 @@ def build_train_pipeline(
         registry = ModelRegistryFactory.get_registry(config.registry.registry_type)
         register_model_usecase = RegisterModelUseCase(registry=registry)
 
-    base_outputs_dir = Path(config.artifact.output_dir).parent
-    if not str(base_outputs_dir) or str(base_outputs_dir) == ".":
-        base_outputs_dir = Path("outputs")
-    run_tracker = RunTrackerFactory.get_tracker(
-        "filesystem",
-        base_outputs_dir=base_outputs_dir,
-    )
+    is_main_process = int(os.environ.get("RANK", os.environ.get("LOCAL_RANK", "0"))) == 0
+    run_tracker = None
+    if is_main_process:
+        base_outputs_dir = Path(config.artifact.output_dir).parent
+        if not str(base_outputs_dir) or str(base_outputs_dir) == ".":
+            base_outputs_dir = Path("outputs")
+        run_tracker = RunTrackerFactory.get_tracker(
+            "filesystem",
+            base_outputs_dir=base_outputs_dir,
+        )
 
     return TrainPipelineUsecase(
         config_loader=config_loader,

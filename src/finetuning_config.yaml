@@ -3,19 +3,19 @@
 # ==============================================================================
 
 experiment:
-  name: "Llama-3.2-3B-Instruct_flare-finqa_qlora"
+  name: "Llama-3.2-3B-Instruct_gsm8k_finetuning"
   project: "enterprise-llm-finetuning"
   seed: 42
   tags:
     - "meta-llama/Llama-3.2-3B-Instruct"
-    - "flare-finqa"
+    - "gsm8k"
     - "lora"
     - "sft"
 
 dataset:
   source: "huggingface" # Options: huggingface | local | s3 | kaggle | lakehouse
-  dataset_name: "ChanceFocus/flare-finqa"
-  subset_name: null
+  dataset_name: "openai/gsm8k"
+  subset_name: main
   train_split: "train"
   eval_split: "test"
 
@@ -100,7 +100,7 @@ evaluation:
 
 registry:
   registry_type: "hf_hub" # Options: hf_hub | s3 | local | mlflow
-  model_name: "mrajpurohit1912/Llama-3.2-3B-Instruct-finqa-LoRA"
+  model_name: "mrajpurohit1912/Llama-3.2-3B-Instruct-gsm8k-LoRA"
   auto_register: false
 
 artifact:
@@ -110,7 +110,7 @@ artifact:
 
 serving:
   engine: "transformers" # Options: transformers | vllm
-  model_path: "mrajpurohit1912/Llama-3.2-3B-Instruct-finqa-LoRA" # If null, falls back to registry.model_name
+  model_path: "mrajpurohit1912/Llama-3.2-3B-Instruct-gsm8k-LoRA" # If null, falls back to registry.model_name
   quantization: "4bit" # Options: 4bit | 8bit | none
   host: "0.0.0.0"
   port: 8000
