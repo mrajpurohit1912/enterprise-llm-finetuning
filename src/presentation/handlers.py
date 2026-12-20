@@ -9,8 +9,6 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-import uvicorn
-
 from src.domain.schemas.compute_schema import RemoteJobStatus
 from src.domain.schemas.config_schema import ExperimentConfig
 from src.domain.schemas.evaluation_schema import EvaluationResult
@@ -22,7 +20,6 @@ from src.presentation.composition_root import (
     build_train_pipeline,
 )
 from src.presentation.presenter import ConsolePresenter
-from src.presentation.server import create_app
 
 
 def is_remote_action(args: argparse.Namespace) -> bool:
@@ -212,6 +209,10 @@ def handle_serve_action(
         engine=engine_val,
         quantization=quant_val,
     )
+
+    import uvicorn
+
+    from src.presentation.server import create_app
 
     app = create_app(
         model_path=model_path,

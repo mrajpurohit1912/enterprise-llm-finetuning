@@ -13,7 +13,10 @@ from unittest.mock import MagicMock, patch
 from src.domain.exceptions import ConfigurationError, RemoteComputeError
 from src.domain.schemas.compute_schema import RemoteJobStatus
 from src.infrastructure.compute.kaggle.client import KaggleApiClient
-from src.infrastructure.compute.kaggle.kernel_builder import KaggleKernelBuilder
+from src.infrastructure.compute.kaggle.kernel_builder import (
+    KaggleKernelBuilder,
+    _is_host_managed_package,
+)
 from src.infrastructure.compute.kaggle.provider import KaggleComputeProvider
 from src.infrastructure.factories.compute_factory import ComputeProviderFactory
 
@@ -94,6 +97,27 @@ class TestKaggleKernelBuilder(unittest.TestCase):
 
             self.assertTrue((output_dir / "worker.py").exists())
             self.assertTrue((output_dir / "finetuning_config.yaml").exists())
+            lock_file = output_dir / "requirements-kaggle.lock.txt"
+            self.assertTrue(lock_file.exists())
+            pkg_lines = [
+                line
+                for line in lock_file.read_text(encoding="utf-8").splitlines()
+                if line and not line.startswith("#")
+            ]
+            self.assertTrue(any(line.startswith("transformers==") for line in pkg_lines))
+            self.assertTrue(any(line.startswith("peft==") for line in pkg_lines))
+            self.assertFalse(any(line.startswith("torch==") for line in pkg_lines))
+            self.assertFalse(any(line.startswith("triton==") for line in pkg_lines))
+            self.assertFalse(any(line.startswith("nvidia-") for line in pkg_lines))
+            self.assertFalse(any(line.startswith("cuda-") for line in pkg_lines))
+
+            worker_text = (output_dir / "worker.py").read_text(encoding="utf-8")
+            self.assertIn("requirements-kaggle.lock.txt", worker_text)
+            self.assertIn("--no-deps", worker_text)
+            self.assertIn("torchao", worker_text)
+            self.assertIn("Preflight OK", worker_text)
+            self.assertNotIn("dependencies = [", worker_text)
+
             meta_file = output_dir / "kernel-metadata.json"
             self.assertTrue(meta_file.exists())
 
@@ -101,6 +125,22 @@ class TestKaggleKernelBuilder(unittest.TestCase):
             self.assertEqual(metadata["id"], "test_kaggle_user/unit-test-run")
             self.assertTrue(metadata["enable_gpu"])
             self.assertTrue(metadata["enable_internet"])
+
+    def test_host_managed_package_filter(self):
+        self.assertTrue(_is_host_managed_package("torch==2.13.0"))
+        self.assertTrue(_is_host_managed_package("triton==3.7.1 ; sys_platform == 'linux'"))
+        self.assertTrue(_is_host_managed_package("nvidia-cublas==13.1.1.3 ; sys_platform == 'linux'"))
+        self.assertTrue(_is_host_managed_package("cuda_toolkit==13.0.3.0"))
+        self.assertFalse(_is_host_managed_package("torchao==0.16.1"))
+        self.assertFalse(_is_host_managed_package("torchmetrics==1.0.0"))
+        self.assertFalse(_is_host_managed_package("transformers==5.19.0"))
+
+    def test_export_requirements_missing_lockfile_raises(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            builder = KaggleKernelBuilder(lockfile_path=Path(tmp_dir) / "missing.lock")
+            with self.assertRaises(RemoteComputeError) as ctx:
+                builder.export_kaggle_requirements()
+            self.assertIn("Lockfile not found", str(ctx.exception))
 
     def test_build_package_missing_username(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
