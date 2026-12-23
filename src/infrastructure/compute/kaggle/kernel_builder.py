@@ -7,7 +7,6 @@ import base64
 import io
 import json
 import logging
-import os
 import re
 import shutil
 import subprocess
@@ -162,15 +161,13 @@ class KaggleKernelBuilder:
         # 1. Read active configuration, export locked requirements from uv.lock, and bundle src/
         config_yaml_content = config_path.read_text(encoding="utf-8")
         requirements_lock = self.export_kaggle_requirements()
-        hf_token = os.getenv("HF_TOKEN")
-        wandb_key = os.getenv("WANDB_API_KEY")
         src_payload = self._create_src_tarball_base64()
 
         # Write local copies for auditability & inspection
         (output_dir / "finetuning_config.yaml").write_text(config_yaml_content, encoding="utf-8")
         (output_dir / "requirements-kaggle.lock.txt").write_text(requirements_lock, encoding="utf-8")
 
-        # 2. Render self-contained worker.py bootstrap script
+        # 2. Render self-contained worker.py bootstrap script (no secrets embedded)
         worker_script_path = output_dir / "worker.py"
         worker_code = self._generate_worker_script(
             repo_url=self.repo_url,
@@ -178,8 +175,6 @@ class KaggleKernelBuilder:
             config_yaml_content=config_yaml_content,
             requirements_lock=requirements_lock,
             src_payload=src_payload,
-            hf_token=hf_token,
-            wandb_key=wandb_key,
         )
         worker_script_path.write_text(worker_code, encoding="utf-8")
 
@@ -217,15 +212,11 @@ class KaggleKernelBuilder:
         config_yaml_content: str,
         requirements_lock: str,
         src_payload: str,
-        hf_token: str | None = None,
-        wandb_key: str | None = None,
     ) -> str:
         """Generates self-contained python worker script executed on Kaggle Cloud GPUs."""
         escaped_yaml = repr(config_yaml_content)
         escaped_requirements = repr(requirements_lock)
         escaped_src = repr(src_payload)
-        escaped_hf_token = repr(hf_token or "")
-        escaped_wandb_key = repr(wandb_key or "")
 
         return f'''"""
 Automated Kaggle Cloud Execution Worker for Enterprise LLM Fine-Tuning.
@@ -246,7 +237,7 @@ print("=" * 70)
 print(">>> [Kaggle Worker] Initializing Enterprise LLM Fine-Tuning Runtime...")
 print("=" * 70)
 
-# 1. Resolve Credentials (from Kaggle Secrets or runtime env)
+# 1. Resolve Credentials from Kaggle Secrets (never embed plaintext tokens in worker.py)
 try:
     from kaggle_secrets import UserSecretsClient
     user_secrets = UserSecretsClient()
@@ -257,19 +248,10 @@ try:
                 os.environ[secret] = val
                 print(f">>> [Kaggle Worker] Loaded '{{secret}}' from Kaggle Secrets.")
         except Exception:
-            pass
+            if not os.environ.get(secret):
+                print(f">>> [Kaggle Worker] Warning: '{{secret}}' not found in Kaggle Secrets.")
 except Exception:
-    pass
-
-# Fallback to forwarded environment tokens from local build environment
-fallback_hf = {escaped_hf_token}
-fallback_wandb = {escaped_wandb_key}
-if not os.environ.get("HF_TOKEN") and fallback_hf:
-    os.environ["HF_TOKEN"] = fallback_hf
-    print(">>> [Kaggle Worker] Injected HF_TOKEN from build specification.")
-if not os.environ.get("WANDB_API_KEY") and fallback_wandb:
-    os.environ["WANDB_API_KEY"] = fallback_wandb
-    print(">>> [Kaggle Worker] Injected WANDB_API_KEY from build specification.")
+    print(">>> [Kaggle Worker] Warning: kaggle_secrets unavailable; relying on runtime environment variables.")
 
 WORKING_DIR = Path("/kaggle/working")
 REPO_DIR = WORKING_DIR / "enterprise-llm-finetuning"
@@ -288,7 +270,10 @@ else:
 # 3. Synchronize Active Local Codebase (Unpack embedded src/ package over cloned repo)
 src_archive = base64.b64decode({escaped_src}.encode("utf-8"))
 with tarfile.open(fileobj=io.BytesIO(src_archive), mode="r:gz") as tar:
-    tar.extractall(path=str(REPO_DIR))
+    if hasattr(tarfile, "data_filter"):
+        tar.extractall(path=str(REPO_DIR), filter="data")
+    else:
+        tar.extractall(path=str(REPO_DIR))
 print(f">>> [Kaggle Worker] Synchronized active src/ codebase to {{REPO_DIR}}/src")
 
 # Deploy the embedded local experiment configuration directly into cloned repo
