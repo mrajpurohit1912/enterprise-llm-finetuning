@@ -26,13 +26,16 @@ dependencies = [
     "accelerate>=1.14.0",
     "bitsandbytes>=0.49.2",
     "datasets>=5.0.0",
-    "dotenv>=0.9.9",
     "huggingface-hub>=1.24.0",
     "kernels>=0.17.2",
     "peft>=0.19.1",
     "prometheus-client>=0.20.0",
+    "pydantic>=2.13.5",
+    "python-dotenv>=1.2.2",
+    "pyyaml>=6.0.3",
     "structlog>=24.0.0",
     "torch>=2.13.0",
+    "tqdm>=4.69.0",
     "transformers>=5.14.1",
     "trl>=1.8.0",
     "wandb>=0.20.0",
@@ -44,6 +47,7 @@ finetune = "src.presentation.cli:main"
 [project.optional-dependencies]
 serving = [
     "fastapi>=0.136.3",
+    "prometheus-fastapi-instrumentator>=8.1.1",
     "uvicorn>=0.58.0",
     "vllm>=0.32.0",
 ]
@@ -51,7 +55,10 @@ serving = [
 [dependency-groups]
 dev = [
     "basedpyright>=1.40.2",
+    "httpx>=0.28.1",
     "ipykernel>=7.3.0",
     "kaggle>=2.2.4",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.16.6",
 ]
