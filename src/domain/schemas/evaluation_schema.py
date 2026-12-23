@@ -4,8 +4,9 @@ Domain models and DTOs for model evaluation, metrics scoring, and quality gates.
 """
 
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional,Literal
-from pydantic import BaseModel, ConfigDict, Field
+import re
+from typing import Any, Dict, List, Literal, Optional
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from enum import Enum
 
                                                                                                                                                                                           
@@ -62,7 +63,13 @@ class MetricScores(BaseModel):
     # Structured Output / JSON Schema Metrics
     schema_validity_rate: Optional[float] = Field(default=None, ge=0.0, le=1.0)
 
-    # Domain-Specific Quantitative / Financial Metrics
+    # Domain-Specific Quantitative / Financial & Math Metrics
+    numeric_exact_match: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Exact numerical equivalence accuracy on final extracted answers (0.0 to 1.0)",
+    )
     tolerance_accuracy_5pct: Optional[float] = Field(
         default=None,
         ge=0.0,
@@ -109,6 +116,8 @@ class EvaluationSample(BaseModel):
     prompt: str = Field(..., description="Input prompt presented to the model")
     ground_truth: str = Field(..., description="Expected reference answer")
     prediction: str = Field(..., description="Model generated response")
+    extracted_ground_truth: Optional[str] = Field(default=None, description="Extracted final reference answer used for scoring")
+    extracted_prediction: Optional[str] = Field(default=None, description="Extracted final model answer used for scoring")
     exact_match: bool = Field(..., description="Whether prediction matches reference exactly")
     f1_score: float = Field(..., description="Token-level F1 score for this sample")
     parsed_ground_truth: Optional[float] = Field(default=None, description="Normalized numeric ground truth")
@@ -128,6 +137,30 @@ class EvaluationConfig(BaseModel):
     # Dynamic Column Mapping (Allows null for auto-detection)
     prompt_column: Optional[str] = Field(default=None)
     target_column: Optional[str] = Field(default=None)
+
+    # Dynamic Final-Answer Extraction (works across GSM8K, MATH, CoT, FinQA, plain QA)
+    answer_format: Literal["auto", "raw", "gsm8k", "boxed", "answer_marker", "last_line"] = Field(
+        default="auto",
+        description="Strategy for extracting final answer from CoT/raw output before scoring",
+    )
+    answer_regex: Optional[str] = Field(
+        default=None,
+        description="Optional custom regex (capture group 1 preferred) overriding auto extraction",
+    )
+    allow_percentage_scale_alignment: Optional[bool] = Field(
+        default=None,
+        description="Allow 100x ratio/percentage scaling (defaults True for financial, False for math)",
+    )
+
+    @field_validator("answer_regex")
+    @classmethod
+    def validate_answer_regex(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None:
+            try:
+                re.compile(value)
+            except re.error as exc:
+                raise ValueError(f"Invalid answer_regex '{value}': {exc}") from exc
+        return value
   
     # Comparative Baseline Benchmarking
     compare_with_base_model: bool = Field(default=False)

@@ -10,6 +10,7 @@ from src.domain.exceptions import ConfigurationError
 from src.domain.interfaces.evaluator import EvaluatorBase
 from src.infrastructure.evaluation.deterministic_evaluator import DeterministicEvaluator
 from src.infrastructure.evaluation.financial_evaluator import FinancialEvaluator
+from src.infrastructure.evaluation.math_evaluator import MathEvaluator
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +29,10 @@ class EvaluatorFactory:
         "financial_quantitative": FinancialEvaluator,
         "finqa": FinancialEvaluator,
         "quantitative": FinancialEvaluator,
+        "math": MathEvaluator,
+        "gsm8k": MathEvaluator,
+        "arithmetic": MathEvaluator,
+        "numerical_exact": MathEvaluator,
     }
 
     @classmethod
@@ -62,6 +67,9 @@ class EvaluatorFactory:
             if any(term in d_name for term in ["finqa", "finance", "financial", "sec", "accounting"]):
                 logger.info("Auto-detected financial domain from dataset '%s' -> using FinancialEvaluator", dataset_name)
                 return FinancialEvaluator()
+            if any(term in d_name for term in ["gsm8k", "math", "svamp", "asdiv", "aqua", "arithmetic"]):
+                logger.info("Auto-detected math reasoning domain from dataset '%s' -> using MathEvaluator", dataset_name)
+                return MathEvaluator()
             logger.info("Auto-detection defaulted to DeterministicEvaluator for dataset '%s'", dataset_name)
             return DeterministicEvaluator()
 

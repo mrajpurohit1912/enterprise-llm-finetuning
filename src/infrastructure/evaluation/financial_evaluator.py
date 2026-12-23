@@ -22,6 +22,7 @@ from src.domain.schemas.evaluation_schema import (
     EvaluationSample,
     MetricScores,
 )
+from src.infrastructure.evaluation.answer_extractor import AnswerExtractor
 from src.infrastructure.evaluation.numerical_parser import FinancialNumericalParser
 from src.infrastructure.evaluation.sample_extractor import EvaluationSampleExtractor
 
@@ -191,18 +192,35 @@ class FinancialEvaluator(EvaluatorBase):
                         ground_truth = batch_truths[idx].strip()
                         raw_prompt = batch[idx][0]
 
-                        # 1. Classical NLP overlap
-                        em = self.compute_exact_match(prediction, ground_truth)
-                        f1 = self.compute_token_f1(prediction, ground_truth)
-                        rouge_l = self.compute_rouge_l(prediction, ground_truth)
+                        # 0. Extract final answer segment dynamically (handles CoT/GSM8K/boxed/custom regex)
+                        extracted_pred = AnswerExtractor.extract_answer(
+                            prediction,
+                            strategy=eval_config.answer_format,
+                            custom_regex=eval_config.answer_regex,
+                        )
+                        extracted_truth = AnswerExtractor.extract_answer(
+                            ground_truth,
+                            strategy=eval_config.answer_format,
+                            custom_regex=eval_config.answer_regex,
+                        )
+
+                        # 1. Classical NLP overlap on extracted answers
+                        em = self.compute_exact_match(extracted_pred, extracted_truth)
+                        f1 = self.compute_token_f1(extracted_pred, extracted_truth)
+                        rouge_l = self.compute_rouge_l(extracted_pred, extracted_truth)
 
                         exact_matches.append(em)
                         f1_scores.append(f1)
                         rouge_l_scores.append(rouge_l)
 
                         # 2. Financial Numerical Parsing
-                        pred_num = self._parser.parse_float(prediction)
-                        truth_num = self._parser.parse_float(ground_truth)
+                        pred_num = self._parser.parse_float(extracted_pred, answer_format="raw")
+                        truth_num = self._parser.parse_float(extracted_truth, answer_format="raw")
+                        allow_scale_alignment = (
+                            eval_config.allow_percentage_scale_alignment
+                            if eval_config.allow_percentage_scale_alignment is not None
+                            else True
+                        )
 
                         rel_err: Optional[float] = None
                         within_tol: Optional[bool] = None
@@ -211,7 +229,11 @@ class FinancialEvaluator(EvaluatorBase):
                             parseable_count += 1
 
                         if pred_num is not None and truth_num is not None:
-                            rel_err = self._parser.compute_relative_error(pred_num, truth_num)
+                            rel_err = self._parser.compute_relative_error(
+                                pred_num,
+                                truth_num,
+                                allow_scale_alignment=allow_scale_alignment,
+                            )
                             relative_errors.append(rel_err)
 
                             # Tolerance checks
@@ -249,6 +271,8 @@ class FinancialEvaluator(EvaluatorBase):
                                 prompt=raw_prompt,
                                 ground_truth=ground_truth,
                                 prediction=prediction,
+                                extracted_ground_truth=extracted_truth,
+                                extracted_prediction=extracted_pred,
                                 exact_match=(em == 1.0),
                                 f1_score=f1,
                                 parsed_ground_truth=truth_num,
@@ -273,16 +297,17 @@ class FinancialEvaluator(EvaluatorBase):
 
         tol_acc_5pct = within_5pct_count / total_eval_samples if total_eval_samples else 0.0
         tol_acc_1pct = within_1pct_count / total_eval_samples if total_eval_samples else 0.0
+        tol_acc_custom = within_custom_tol_count / total_eval_samples if total_eval_samples else 0.0
         sign_acc = sign_match_count / max(1, len(relative_errors)) if relative_errors else 0.0
         parseable_rate = parseable_count / total_eval_samples if total_eval_samples else 0.0
 
         mre = statistics.median(relative_errors) if relative_errors else None
         mape = statistics.mean(relative_errors) if relative_errors else None
 
-        # Quality Gate Check
+        # Quality Gate Check (honors eval_config.numerical_tolerance)
         passed_quality_gate = True
         if eval_config.min_tolerance_accuracy_threshold is not None:
-            passed_quality_gate = tol_acc_5pct >= eval_config.min_tolerance_accuracy_threshold
+            passed_quality_gate = tol_acc_custom >= eval_config.min_tolerance_accuracy_threshold
         elif eval_config.min_f1_threshold is not None:
             passed_quality_gate = mean_f1 >= eval_config.min_f1_threshold
 

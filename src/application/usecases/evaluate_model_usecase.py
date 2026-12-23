@@ -133,11 +133,15 @@ class EvaluateModelUseCase:
             # 4. Enterprise Quality Gate Assertion
             # ------------------------------------------------------------------
             if eval_config.fail_on_quality_gate_breach and not result.passed_quality_gate:
-                threshold_info = (
-                    f"Min Tolerance 5% Threshold={eval_config.min_tolerance_accuracy_threshold}"
-                    if eval_config.min_tolerance_accuracy_threshold is not None
-                    else f"Min F1 Threshold={eval_config.min_f1_threshold}"
-                )
+                if eval_config.min_exact_match_threshold is not None:
+                    threshold_info = f"Min Exact Match Threshold={eval_config.min_exact_match_threshold}"
+                elif eval_config.min_tolerance_accuracy_threshold is not None:
+                    tol_pct = eval_config.numerical_tolerance * 100
+                    threshold_info = (
+                        f"Min Tolerance ({tol_pct:.1f}%) Threshold={eval_config.min_tolerance_accuracy_threshold}"
+                    )
+                else:
+                    threshold_info = f"Min F1 Threshold={eval_config.min_f1_threshold}"
                 err_msg = f"Quality gate breached! ({threshold_info})"
                 logger.error(err_msg)
                 raise ModelEvaluationError(err_msg)
@@ -195,7 +199,12 @@ class EvaluateModelUseCase:
             f"| **ROUGE-L** | `{result.metrics.rouge_l or 0.0:.4f}` |",
         ]
 
-        # Financial quantitative metrics if present
+        if result.metrics.numeric_exact_match is not None:
+            lines.append(
+                f"| **Numeric Exact Match** | `{result.metrics.numeric_exact_match * 100:.2f}%` |"
+            )
+
+        # Financial / quantitative metrics if present
         if result.metrics.tolerance_accuracy_5pct is not None:
             lines.extend([
                 f"| **Operational Accuracy (<= 5% Error)** | `{result.metrics.tolerance_accuracy_5pct * 100:.2f}%` |",
@@ -289,8 +298,16 @@ class EvaluateModelUseCase:
                     f"- **Sample F1**: `{sample.f1_score:.4f}` (Exact Match: `{sample.exact_match}`)",
                 ]
                 if sample.parsed_prediction is not None and sample.parsed_ground_truth is not None:
-                    tol_str = "✅ Within 5%" if sample.within_tolerance else "❌ Outside 5%"
+                    tol_str = "✅ Within tolerance" if sample.within_tolerance else "❌ Outside tolerance"
                     err_pct = (sample.relative_error or 0.0) * 100.0
+                    if (
+                        sample.extracted_prediction is not None
+                        and sample.extracted_prediction != sample.prediction
+                    ):
+                        sample_lines.append(
+                            f"- **Extracted Final Answer**: Pred=`{sample.extracted_prediction}`, "
+                            f"Truth=`{sample.extracted_ground_truth}`"
+                        )
                     sample_lines.append(
                         f"- **Numerical Evaluation**: Parsed Pred=`{sample.parsed_prediction}`, "
                         f"Truth=`{sample.parsed_ground_truth}`, Rel Error=`{err_pct:.2f}%` ({tol_str})"

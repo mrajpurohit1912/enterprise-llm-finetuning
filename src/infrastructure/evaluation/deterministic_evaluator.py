@@ -19,6 +19,7 @@ from src.domain.schemas.evaluation_schema import (
     EvaluationSample,
     MetricScores,
 )
+from src.infrastructure.evaluation.answer_extractor import AnswerExtractor
 from src.infrastructure.evaluation.sample_extractor import EvaluationSampleExtractor
 
 logger = logging.getLogger(__name__)
@@ -147,9 +148,20 @@ class DeterministicEvaluator(EvaluatorBase):
                     ground_truth = batch_truths[idx].strip()
                     raw_prompt = batch[idx][0]
 
-                    em = self.compute_exact_match(prediction, ground_truth)
-                    f1 = self.compute_token_f1(prediction, ground_truth)
-                    rouge_l = self.compute_rouge_l(prediction, ground_truth)
+                    extracted_pred = AnswerExtractor.extract_answer(
+                        prediction,
+                        strategy=eval_config.answer_format,
+                        custom_regex=eval_config.answer_regex,
+                    )
+                    extracted_truth = AnswerExtractor.extract_answer(
+                        ground_truth,
+                        strategy=eval_config.answer_format,
+                        custom_regex=eval_config.answer_regex,
+                    )
+
+                    em = self.compute_exact_match(extracted_pred, extracted_truth)
+                    f1 = self.compute_token_f1(extracted_pred, extracted_truth)
+                    rouge_l = self.compute_rouge_l(extracted_pred, extracted_truth)
 
                     exact_matches.append(em)
                     f1_scores.append(f1)
@@ -160,6 +172,8 @@ class DeterministicEvaluator(EvaluatorBase):
                             prompt=raw_prompt,
                             ground_truth=ground_truth,
                             prediction=prediction,
+                            extracted_ground_truth=extracted_truth,
+                            extracted_prediction=extracted_pred,
                             exact_match=bool(em == 1.0),
                             f1_score=round(f1, 4),
                         )

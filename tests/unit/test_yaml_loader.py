@@ -39,7 +39,7 @@ class TestYamlConfigLoader(unittest.TestCase):
             self.assertIsInstance(config.quantization.load_in_4bit, bool)
         finally:
             Path(tmp_path).unlink(missing_ok=True)
-            
+
     def test_default_project_config_is_schema_valid(self) -> None:
         """The checked-in default config should always satisfy the Pydantic schema."""
         config = YamlConfigLoader(config_path="src/finetuning_config.yaml").load_config() 

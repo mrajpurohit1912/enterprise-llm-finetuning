@@ -97,10 +97,17 @@ class TestEvaluatorFactory(unittest.TestCase):
         eval_auto_def = EvaluatorFactory.get_evaluator("auto", dataset_name="generic-qa-dataset")
 
         from src.infrastructure.evaluation.financial_evaluator import FinancialEvaluator
+        from src.infrastructure.evaluation.math_evaluator import MathEvaluator
         self.assertIsInstance(eval_fin, FinancialEvaluator)
         self.assertIsInstance(eval_finqa, FinancialEvaluator)
         self.assertIsInstance(eval_auto_fin, FinancialEvaluator)
         self.assertIsInstance(eval_auto_def, DeterministicEvaluator)
+        self.assertIsInstance(EvaluatorFactory.get_evaluator("math"), MathEvaluator)
+        self.assertIsInstance(EvaluatorFactory.get_evaluator("gsm8k"), MathEvaluator)
+        self.assertIsInstance(
+            EvaluatorFactory.get_evaluator("auto", dataset_name="openai/gsm8k"),
+            MathEvaluator,
+        )
 
     def test_unsupported_evaluator_raises_error(self) -> None:
         with self.assertRaises(ConfigurationError):
