@@ -3,10 +3,10 @@
 // Copy to /etc/alloy/config.alloy and replace with your Grafana Cloud credentials
 // ==============================================================================
 
-// 1. Scrape fine-tuning metrics from our Python application on port 8000
+// 1. Scrape fine-tuning metrics from our Python application on port 8001
 prometheus.scrape "llm_finetuning" {
   targets = [
-    {"__address__" = "127.0.0.1:8000"},
+    {"__address__" = "127.0.0.1:8001"},
   ]
   scrape_interval = "10s"
   scrape_timeout  = "5s"

@@ -818,4 +818,5 @@ class TrainPipelineUsecase:
             output_dir=target_output_dir,
             callbacks=self.callbacks,
             hardware_config=config.hardware,
+            monitoring_config=config.monitoring,
         )

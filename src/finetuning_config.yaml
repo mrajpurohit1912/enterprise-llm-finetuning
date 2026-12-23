@@ -77,24 +77,24 @@ monitoring:
     enable_wandb: true
     wandb_project: "enterprise-llm-finetuning"
     enable_prometheus: true
-    prometheus_port: 8000
-    enable_tensorboard: true
+    prometheus_port: 8001
+    enable_tensorboard: false
     mlflow: false
 
 evaluation:
   task_type: "text_generation"
-  evaluator_type: "financial"
+  evaluator_type: "auto"
   eval_split: "test"
   max_eval_samples: 200
   batch_size: 1
-  max_new_tokens: 32
+  max_new_tokens: 256
   temperature: 0.1
   prompt_column: null # Auto-detects ('query' for flare-finqa)
   target_column: null # Auto-detects ('answer' for flare-finqa)
   compare_with_base_model: true # Enables comparative baseline delta evaluation
   min_f1_threshold: null
-  min_tolerance_accuracy_threshold: 0.50 # Requires at least 50% of predictions within 5% error
-  min_exact_match_threshold: null
+  min_tolerance_accuracy_threshold: null # Requires at least 50% of predictions within 5% error
+  min_exact_match_threshold: 0.50
   fail_on_quality_gate_breach: false
   numerical_tolerance: 0.05  
 
