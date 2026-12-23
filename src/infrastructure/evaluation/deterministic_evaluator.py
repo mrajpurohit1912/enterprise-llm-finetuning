@@ -20,6 +20,7 @@ from src.domain.schemas.evaluation_schema import (
     MetricScores,
 )
 from src.infrastructure.evaluation.answer_extractor import AnswerExtractor
+from src.infrastructure.evaluation.latency_profiler import GenerationLatencyStreamer
 from src.infrastructure.evaluation.sample_extractor import EvaluationSampleExtractor
 
 logger = logging.getLogger(__name__)
@@ -108,8 +109,9 @@ class DeterministicEvaluator(EvaluatorBase):
                 inputs = {k: v.to(device) for k, v in encoded.items()}
                 input_length = inputs["input_ids"].shape[1]
 
-                # Measure batch generation time under inference_mode
-                batch_start = time.perf_counter()
+                # Measure real TTFT (prefill) and TPOT (decode) via streaming timestamps
+                latency_streamer = GenerationLatencyStreamer(device=device)
+                latency_streamer.start()
                 with torch.inference_mode():
                     outputs = model.generate(
                         **inputs,
@@ -117,8 +119,10 @@ class DeterministicEvaluator(EvaluatorBase):
                         temperature=eval_config.temperature,
                         do_sample=eval_config.temperature > 0.0,
                         pad_token_id=tokenizer.pad_token_id,
+                        streamer=latency_streamer,
                     )
-                batch_duration = time.perf_counter() - batch_start
+                latency_streamer.end()
+                batch_duration = time.perf_counter() - (latency_streamer.start_time or time.perf_counter())
 
                 # Decode newly generated tokens (from input_length onwards)
                 newly_generated_tokens = outputs[:, input_length:]
@@ -126,19 +130,17 @@ class DeterministicEvaluator(EvaluatorBase):
                     newly_generated_tokens, skip_special_tokens=True
                 )
 
-                # Batch telemetry
+                # Batch telemetry (never fabricate TTFT/TPOT when streamer was not invoked)
                 batch_new_tokens_count = newly_generated_tokens.numel()
                 total_generated_tokens += batch_new_tokens_count
 
                 avg_sample_ms = (batch_duration / len(batch)) * 1000.0
                 sample_latencies_ms.extend([avg_sample_ms] * len(batch))
 
-                if batch_new_tokens_count > 0:
-                    tpot_ms = (batch_duration / batch_new_tokens_count) * 1000.0
-                    tpot_measurements_ms.append(tpot_ms)
-
-                ttft_estimate_ms = avg_sample_ms / max(1, newly_generated_tokens.shape[1])
-                ttft_measurements_ms.append(ttft_estimate_ms)
+                if latency_streamer.ttft_ms is not None:
+                    ttft_measurements_ms.append(latency_streamer.ttft_ms)
+                if latency_streamer.tpot_ms is not None:
+                    tpot_measurements_ms.append(latency_streamer.tpot_ms)
 
                 del encoded, inputs, outputs, newly_generated_tokens
 
