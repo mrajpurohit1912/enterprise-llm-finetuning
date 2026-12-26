@@ -5,11 +5,12 @@ Unit tests for the FinancialEvaluator implementation.
 
 import unittest
 from unittest.mock import MagicMock
+
 import torch
 
+from src.domain.interfaces.sample_extractor import ISampleExtractor
 from src.domain.schemas.evaluation_schema import EvaluationConfig, TaskType
 from src.infrastructure.evaluation.financial_evaluator import FinancialEvaluator
-from src.domain.interfaces.sample_extractor import ISampleExtractor
 
 
 class DummyExtractor(ISampleExtractor):
@@ -70,7 +71,7 @@ class TestFinancialEvaluator(unittest.TestCase):
             evaluator_type="financial",
             max_eval_samples=4,
             batch_size=2,
-            min_tolerance_accuracy_threshold=0.50, # 2 out of 4 (50%) within 5%
+            min_tolerance_accuracy_threshold=0.50,  # 2 out of 4 (50%) within 5%
         )
 
         mock_tokenizer.batch_decode.side_effect = [

@@ -4,7 +4,7 @@ Domain schema entities representing execution results and status contracts for p
 """
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, Optional
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -13,16 +13,17 @@ class TrainPipelineResult:
     Strongly-typed enterprise execution DTO returned by TrainPipelineUsecase.
     Contains operational status, performance metrics, output paths, and execution telemetry.
     """
+
     experiment_name: str
     status: str
     output_dir: str
     duration_seconds: float = 0.0
-    train_loss: Optional[float] = None
-    metrics: Optional[Dict[str, Any]] = None
-    dataset_size: Optional[Dict[str, int]] = None
-    model: Optional[Any] = field(default=None, repr=False)
-    tokenizer: Optional[Any] = field(default=None, repr=False)
-    evaluation: Optional[Any] = None
-    registered_model_uri: Optional[str] = None
-    run_id: Optional[str] = None
-    manifest_path: Optional[str] = None
+    train_loss: float | None = None
+    metrics: dict[str, Any] | None = None
+    dataset_size: dict[str, int] | None = None
+    model: Any | None = field(default=None, repr=False)
+    tokenizer: Any | None = field(default=None, repr=False)
+    evaluation: Any | None = None
+    registered_model_uri: str | None = None
+    run_id: str | None = None
+    manifest_path: str | None = None

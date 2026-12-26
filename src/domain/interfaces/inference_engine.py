@@ -37,9 +37,7 @@ class IInferenceEngine(ABC):
         """
 
     @abstractmethod
-    async def stream_generate(
-        self, request: ChatCompletionRequest
-    ) -> AsyncIterator[ChatCompletionChunk]:
+    async def stream_generate(self, request: ChatCompletionRequest) -> AsyncIterator[ChatCompletionChunk]:
         """
         Asynchronously yield token chunks for Server-Sent Events (SSE) streaming.
 

@@ -3,24 +3,24 @@
 # ==============================================================================
 
 experiment:
-  name: "Llama-3.2-3B-Instruct_gsm8k_finetuning"
+  name: "Qwen2.5-3B-Instruct_squad_qlora"
   project: "enterprise-llm-finetuning"
   seed: 42
   tags:
-    - "meta-llama/Llama-3.2-3B-Instruct"
-    - "gsm8k"
-    - "lora"
+    - "Qwen/Qwen2.5-3B-Instruct"
+    - "squad"
+    - "qlora"
     - "sft"
 
 dataset:
   source: "huggingface" # Options: huggingface | local | s3 | kaggle | lakehouse
-  dataset_name: "openai/gsm8k"
-  subset_name: main
+  dataset_name: "rajpurkar/squad"
+  subset_name: null
   train_split: "train"
-  eval_split: "test"
+  eval_split: "validation"
 
 llm_model:
-  llm_model_id: "meta-llama/Llama-3.2-3B-Instruct"
+  llm_model_id: "Qwen/Qwen2.5-3B-Instruct"
   trust_remote_code: false
 
 quantization:
@@ -42,79 +42,79 @@ peft:
     - "o_proj"
     - "gate_proj"
     - "up_proj"
-    - "down_proj"  
-    
+    - "down_proj"
 
-training_args:                                                                                                                                                                
-  trainer_type: "huggingface_sft"                                                                                                                                             
-  per_device_train_batch_size: 1                                                                                                                                              
-  gradient_accumulation_steps: 4                                                                                                                                              
-  learning_rate: 2e-4                                                                                                                                                         
-  logging_steps: 10                                                                                                                                                           
-  max_steps: 782                                                                                                                                                          
-  bf16: false                                                                                                                                                                  
-  fp16: true                                                                                                                                                                 
-  optim: "paged_adamw_8bit"                                                                                                                                                   
-  save_strategy: "steps"                                                                                                                                                      
-  save_steps: 50                                                                                                                                                              
-  report_to: "wandb"                                                                                                                                                           
-  max_length: 1536                                                                                                                                                             
-  dataset_text_field: "text"  
+training_args:
+  trainer_type: "huggingface_sft"
+  per_device_train_batch_size: 2
+  gradient_accumulation_steps: 4
+  learning_rate: 5e-5
+  logging_steps: 20
+  max_steps: 1000
+  bf16: false
+  fp16: true
+  optim: "paged_adamw_8bit"
+  save_strategy: "steps"
+  save_steps: 200
+  report_to: "wandb"
+  max_length: 1024
+  dataset_text_field: "text"
 
 hardware:
-  distributed_strategy: "single_gpu" # Options: single_gpu | fsdp | deepspeed_stage_2 | deepspeed_stage_3
+  distributed_strategy: "single_gpu" # Auto-launches DDP across 2x T4 on Kaggle
   fsdp_config:
     sharding_strategy: "full_shard"
     offload_params: false
   deepspeed_config_path: null
 
 monitoring:
-  logging_steps: 10
-  eval_steps: 50
-  save_steps: 100
-  save_total_limit: 3
+  logging_steps: 20
+  eval_steps: 200
+  save_steps: 200
+  save_total_limit: 2 # Keeps downloads small & fast on Kaggle
   telemetry:
     enable_wandb: true
     wandb_project: "enterprise-llm-finetuning"
     enable_prometheus: true
-    prometheus_port: 8000
-    enable_tensorboard: true
+    prometheus_port: 8001
+    enable_tensorboard: false
     mlflow: false
 
 evaluation:
   task_type: "text_generation"
-  evaluator_type: "financial"
-  eval_split: "test"
+  evaluator_type: "deterministic"
+  eval_split: "validation"
   max_eval_samples: 200
-  batch_size: 1
-  max_new_tokens: 32
-  temperature: 0.1
-  prompt_column: null # Auto-detects ('query' for flare-finqa)
-  target_column: null # Auto-detects ('answer' for flare-finqa)
-  compare_with_base_model: true # Enables comparative baseline delta evaluation
-  min_f1_threshold: null
-  min_tolerance_accuracy_threshold: 0.50 # Requires at least 50% of predictions within 5% error
+  batch_size: 4
+  max_new_tokens: 64
+  temperature: 0.0
+  prompt_column: null
+  target_column: null
+  answer_format: "raw"
+  answer_regex: null
+  compare_with_base_model: true
+  benchmark_base_model: false
+  min_f1_threshold: 0.70
   min_exact_match_threshold: null
   fail_on_quality_gate_breach: false
-  numerical_tolerance: 0.05  
+  numerical_tolerance: 0.05
 
 registry:
   registry_type: "hf_hub" # Options: hf_hub | s3 | local | mlflow
-  model_name: "mrajpurohit1912/Llama-3.2-3B-Instruct-gsm8k-LoRA"
+  model_name: "mrajpurohit1912/Qwen2.5-3B-Instruct-squad-LoRA"
   auto_register: false
 
 artifact:
   output_dir: "./outputs/{experiment.name}"
-  save_merged_model: true
+  save_merged_model: false # Download ~100MB adapter quickly; merge locally with --merging-only
   export_format: "safetensors"
 
 serving:
   engine: "transformers" # Options: transformers | vllm
-  model_path: "mrajpurohit1912/Llama-3.2-3B-Instruct-gsm8k-LoRA" # If null, falls back to registry.model_name
+  model_path: "mrajpurohit1912/Qwen2.5-3B-Instruct-squad-LoRA" # If null, falls back to registry.model_name
   quantization: "4bit" # Options: 4bit | 8bit | none
   host: "0.0.0.0"
   port: 8000
   max_model_len: 1024
   gpu_memory_utilization: 0.90
   cpu_offload_gb: 0.0
-

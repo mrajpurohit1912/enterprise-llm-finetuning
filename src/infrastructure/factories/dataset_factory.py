@@ -28,7 +28,12 @@ class DatasetLoaderFactory:
         """
         if source_type == DatasetSourceType.HUGGINGFACE:
             return HuggingFaceDatasetLoader()
-        elif source_type in (DatasetSourceType.LOCAL, DatasetSourceType.S3, DatasetSourceType.KAGGLE, DatasetSourceType.LAKEHOUSE):
+        elif source_type in (
+            DatasetSourceType.LOCAL,
+            DatasetSourceType.S3,
+            DatasetSourceType.KAGGLE,
+            DatasetSourceType.LAKEHOUSE,
+        ):
             raise DatasetIngestionError(
                 f"Dataset source type '{source_type.value}' is planned but not yet implemented. Supported: ['huggingface']."
             )

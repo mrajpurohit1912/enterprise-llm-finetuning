@@ -4,6 +4,7 @@ Hugging Face tokenizer adapter implementing TokenizerBase.
 """
 
 from typing import Any
+
 from transformers import AutoTokenizer, PreTrainedTokenizerBase
 
 from src.domain.exceptions import PreprocessingError
@@ -53,6 +54,4 @@ class HuggingFaceTokenizer(TokenizerBase):
 
             return tokenizer
         except Exception as exc:
-            raise PreprocessingError(
-                f"Failed to load tokenizer for model '{model_name}': {exc}"
-            ) from exc
+            raise PreprocessingError(f"Failed to load tokenizer for model '{model_name}': {exc}") from exc

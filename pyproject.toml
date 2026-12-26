@@ -19,20 +19,23 @@ packages = ["src"]
 [project]
 name = "finetuning-basics"
 version = "0.1.0"
-description = "Add your description here"
+description = "Enterprise LLM Fine-Tuning, Evaluation, Registry, and Serving Platform"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "accelerate>=1.14.0",
     "bitsandbytes>=0.49.2",
     "datasets>=5.0.0",
-    "dotenv>=0.9.9",
     "huggingface-hub>=1.24.0",
     "kernels>=0.17.2",
     "peft>=0.19.1",
     "prometheus-client>=0.20.0",
+    "pydantic>=2.13.5",
+    "python-dotenv>=1.2.2",
+    "pyyaml>=6.0.3",
     "structlog>=24.0.0",
     "torch>=2.13.0",
+    "tqdm>=4.69.0",
     "transformers>=5.14.1",
     "trl>=1.8.0",
     "wandb>=0.20.0",
@@ -44,6 +47,7 @@ finetune = "src.presentation.cli:main"
 [project.optional-dependencies]
 serving = [
     "fastapi>=0.136.3",
+    "prometheus-fastapi-instrumentator>=8.1.1",
     "uvicorn>=0.58.0",
     "vllm>=0.32.0",
 ]
@@ -51,7 +55,105 @@ serving = [
 [dependency-groups]
 dev = [
     "basedpyright>=1.40.2",
+    "httpx>=0.28.1",
     "ipykernel>=7.3.0",
     "kaggle>=2.2.4",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.16.6",
+]
+
+# ==============================================================================
+# Code Quality, Typing, Testing & Coverage Configuration
+# ==============================================================================
+
+[tool.ruff]
+target-version = "py313"
+line-length = 120
+src = ["."]
+extend-exclude = [
+    "basics",
+    "data_loader",
+    "notebooks",
+    "learnings",
+    "notes",
+    "outputs",
+    "output",
+    "wandb",
+    "dist",
+]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "B",    # flake8-bugbear
+    "UP",   # pyupgrade
+    "SIM",  # flake8-simplify
+    "RUF",  # ruff-specific rules
+    "BLE",  # flake8-blind-except
+    "PIE",  # flake8-pie
+    "PLW",  # pylint warnings
+    "G201", # logging exc_info
+]
+ignore = [
+    "E501",  # line length handled by formatter
+    "W291",  # trailing whitespace handled by formatter
+    "W293",  # blank line whitespace handled by formatter
+    "UP042", # keep (str, Enum) to avoid changing str() formatting in logs/tests
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["BLE001"]
+"src/main.py" = ["E402"] # intentional env setup before CLI import
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+
+[tool.basedpyright]
+pythonVersion = "3.13"
+typeCheckingMode = "basic"
+include = ["src"]
+exclude = [
+    "**/__pycache__",
+    "basics",
+    "data_loader",
+    "outputs",
+    "output",
+    "wandb",
+    "dist",
+]
+reportMissingTypeStubs = "none"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+norecursedirs = ["outputs", "output", "wandb", "dist", "basics", "data_loader", ".venv", ".git"]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+markers = [
+    "unit: Fast CPU-only unit tests with mocked external dependencies",
+    "integration: Multi-component integration tests",
+    "gpu: Tests requiring a CUDA-capable GPU",
+    "slow: Long-running tests excluded from fast PR checks",
+]
+
+[tool.coverage.run]
+source = ["src"]
+omit = [
+    "src/**/__init__.py",
+    "src/main.py",
+]
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
+fail_under = 70
+exclude_lines = [
+    "pragma: no cover",
+    "if __name__ == .__main__.:",
+    "raise NotImplementedError",
 ]

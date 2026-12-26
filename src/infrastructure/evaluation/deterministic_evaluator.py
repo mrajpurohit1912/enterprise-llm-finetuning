@@ -7,7 +7,7 @@ import collections
 import logging
 import string
 import time
-from typing import Any, List, Optional, Tuple
+from typing import Any
 
 import torch
 
@@ -19,6 +19,8 @@ from src.domain.schemas.evaluation_schema import (
     EvaluationSample,
     MetricScores,
 )
+from src.infrastructure.evaluation.answer_extractor import AnswerExtractor
+from src.infrastructure.evaluation.latency_profiler import GenerationLatencyStreamer
 from src.infrastructure.evaluation.sample_extractor import EvaluationSampleExtractor
 
 logger = logging.getLogger(__name__)
@@ -31,7 +33,7 @@ class DeterministicEvaluator(EvaluatorBase):
     Composes an ISampleExtractor instance for dynamic dataset parsing.
     """
 
-    def __init__(self, sample_extractor: Optional[ISampleExtractor] = None) -> None:
+    def __init__(self, sample_extractor: ISampleExtractor | None = None) -> None:
         self._sample_extractor = sample_extractor or EvaluationSampleExtractor()
 
     def evaluate(
@@ -79,14 +81,14 @@ class DeterministicEvaluator(EvaluatorBase):
 
         batch_size = max(1, eval_config.batch_size)
         total_generated_tokens = 0
-        evaluated_samples: List[EvaluationSample] = []
-        exact_matches: List[float] = []
-        f1_scores: List[float] = []
-        rouge_l_scores: List[float] = []
+        evaluated_samples: list[EvaluationSample] = []
+        exact_matches: list[float] = []
+        f1_scores: list[float] = []
+        rouge_l_scores: list[float] = []
 
-        sample_latencies_ms: List[float] = []
-        tpot_measurements_ms: List[float] = []
-        ttft_measurements_ms: List[float] = []
+        sample_latencies_ms: list[float] = []
+        tpot_measurements_ms: list[float] = []
+        ttft_measurements_ms: list[float] = []
 
         eval_start_time = time.perf_counter()
 
@@ -107,8 +109,9 @@ class DeterministicEvaluator(EvaluatorBase):
                 inputs = {k: v.to(device) for k, v in encoded.items()}
                 input_length = inputs["input_ids"].shape[1]
 
-                # Measure batch generation time under inference_mode
-                batch_start = time.perf_counter()
+                # Measure real TTFT (prefill) and TPOT (decode) via streaming timestamps
+                latency_streamer = GenerationLatencyStreamer(device=device)
+                latency_streamer.start()
                 with torch.inference_mode():
                     outputs = model.generate(
                         **inputs,
@@ -116,28 +119,26 @@ class DeterministicEvaluator(EvaluatorBase):
                         temperature=eval_config.temperature,
                         do_sample=eval_config.temperature > 0.0,
                         pad_token_id=tokenizer.pad_token_id,
+                        streamer=latency_streamer,
                     )
-                batch_duration = time.perf_counter() - batch_start
+                latency_streamer.end()
+                batch_duration = time.perf_counter() - (latency_streamer.start_time or time.perf_counter())
 
                 # Decode newly generated tokens (from input_length onwards)
                 newly_generated_tokens = outputs[:, input_length:]
-                decoded_predictions = tokenizer.batch_decode(
-                    newly_generated_tokens, skip_special_tokens=True
-                )
+                decoded_predictions = tokenizer.batch_decode(newly_generated_tokens, skip_special_tokens=True)
 
-                # Batch telemetry
+                # Batch telemetry (never fabricate TTFT/TPOT when streamer was not invoked)
                 batch_new_tokens_count = newly_generated_tokens.numel()
                 total_generated_tokens += batch_new_tokens_count
 
                 avg_sample_ms = (batch_duration / len(batch)) * 1000.0
                 sample_latencies_ms.extend([avg_sample_ms] * len(batch))
 
-                if batch_new_tokens_count > 0:
-                    tpot_ms = (batch_duration / batch_new_tokens_count) * 1000.0
-                    tpot_measurements_ms.append(tpot_ms)
-
-                ttft_estimate_ms = avg_sample_ms / max(1, newly_generated_tokens.shape[1])
-                ttft_measurements_ms.append(ttft_estimate_ms)
+                if latency_streamer.ttft_ms is not None:
+                    ttft_measurements_ms.append(latency_streamer.ttft_ms)
+                if latency_streamer.tpot_ms is not None:
+                    tpot_measurements_ms.append(latency_streamer.tpot_ms)
 
                 del encoded, inputs, outputs, newly_generated_tokens
 
@@ -147,9 +148,20 @@ class DeterministicEvaluator(EvaluatorBase):
                     ground_truth = batch_truths[idx].strip()
                     raw_prompt = batch[idx][0]
 
-                    em = self.compute_exact_match(prediction, ground_truth)
-                    f1 = self.compute_token_f1(prediction, ground_truth)
-                    rouge_l = self.compute_rouge_l(prediction, ground_truth)
+                    extracted_pred = AnswerExtractor.extract_answer(
+                        prediction,
+                        strategy=eval_config.answer_format,
+                        custom_regex=eval_config.answer_regex,
+                    )
+                    extracted_truth = AnswerExtractor.extract_answer(
+                        ground_truth,
+                        strategy=eval_config.answer_format,
+                        custom_regex=eval_config.answer_regex,
+                    )
+
+                    em = self.compute_exact_match(extracted_pred, extracted_truth)
+                    f1 = self.compute_token_f1(extracted_pred, extracted_truth)
+                    rouge_l = self.compute_rouge_l(extracted_pred, extracted_truth)
 
                     exact_matches.append(em)
                     f1_scores.append(f1)
@@ -160,6 +172,8 @@ class DeterministicEvaluator(EvaluatorBase):
                             prompt=raw_prompt,
                             ground_truth=ground_truth,
                             prediction=prediction,
+                            extracted_ground_truth=extracted_truth,
+                            extracted_prediction=extracted_pred,
                             exact_match=bool(em == 1.0),
                             f1_score=round(f1, 4),
                         )
@@ -176,14 +190,10 @@ class DeterministicEvaluator(EvaluatorBase):
         mean_f1 = sum(f1_scores) / total_eval_samples if total_eval_samples > 0 else 0.0
         mean_rouge_l = sum(rouge_l_scores) / total_eval_samples if total_eval_samples > 0 else 0.0
 
-        avg_latency_ms = (
-            (total_eval_time / total_eval_samples) * 1000.0 if total_eval_samples > 0 else 0.0
-        )
-        throughput = (
-            total_generated_tokens / total_eval_time if total_eval_time > 0 else 0.0
-        )
+        avg_latency_ms = (total_eval_time / total_eval_samples) * 1000.0 if total_eval_samples > 0 else 0.0
+        throughput = total_generated_tokens / total_eval_time if total_eval_time > 0 else 0.0
 
-        def calc_percentile(arr: List[float], p: float) -> Optional[float]:
+        def calc_percentile(arr: list[float], p: float) -> float | None:
             if not arr:
                 return None
             sorted_arr = sorted(arr)
@@ -304,7 +314,7 @@ class DeterministicEvaluator(EvaluatorBase):
         self,
         dataset: Any,
         eval_config: EvaluationConfig,
-    ) -> List[Tuple[str, str]]:
+    ) -> list[tuple[str, str]]:
         """
         Delegates sample extraction to the composed ISampleExtractor instance.
         Maintained for backwards-compatibility.
@@ -317,9 +327,7 @@ class DeterministicEvaluator(EvaluatorBase):
         if hasattr(tokenizer, "apply_chat_template") and getattr(tokenizer, "chat_template", None):
             try:
                 messages = [{"role": "user", "content": prompt}]
-                return tokenizer.apply_chat_template(
-                    messages, tokenize=False, add_generation_prompt=True
-                )
-            except Exception:
-                pass
+                return tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+            except Exception:  # noqa: BLE001
+                logger.debug("Chat template formatting unavailable; falling back to raw prompt.")
         return prompt

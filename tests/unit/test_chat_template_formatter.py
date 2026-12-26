@@ -4,7 +4,6 @@ Unit tests for ChatTemplateFormatter and prompt transformation logic.
 """
 
 import unittest
-from unittest.mock import MagicMock
 
 from src.domain.exceptions import PreprocessingError
 from src.infrastructure.huggingface.chat_template_formatter import ChatTemplateFormatter
@@ -110,6 +109,39 @@ class TestChatTemplateFormatter(unittest.TestCase):
         with self.assertRaises(PreprocessingError) as ctx:
             self.formatter.format_batch(batch)
         self.assertIn("Unsupported dataset batch columns", str(ctx.exception))
+
+    def test_format_mcq_options_and_choices(self) -> None:
+        """MMLU-Pro 'options' and MMLU 'choices' should preserve labeled options."""
+        batch_pro = {
+            "question": ["Which is prime?"],
+            "options": [["4", "6", "7", "9"]],
+            "answer": ["C"],
+        }
+        res_pro = self.formatter.format_batch(batch_pro)
+        self.assertIn("A) 4", res_pro["text"][0])
+        self.assertIn("C) 7", res_pro["text"][0])
+        self.assertIn("<assistant>C</assistant>", res_pro["text"][0])
+
+        batch_mmlu = {
+            "question": ["Red planet?"],
+            "choices": [["Venus", "Mars", "Jupiter", "Saturn"]],
+            "answer": [1],
+        }
+        res_mmlu = self.formatter.format_batch(batch_mmlu)
+        self.assertIn("B) Mars", res_mmlu["text"][0])
+        self.assertIn("<assistant>B</assistant>", res_mmlu["text"][0])
+
+    def test_format_squad_context_question_answers_dict(self) -> None:
+        """SQuAD rows should include context + question and unwrap answers['text'][0]."""
+        batch = {
+            "context": ["Paris is the capital of France."],
+            "question": ["What is the capital of France?"],
+            "answers": [{"text": ["Paris"], "answer_start": [0]}],
+        }
+        result = self.formatter.format_batch(batch)
+        self.assertIn("Context: Paris is the capital of France.", result["text"][0])
+        self.assertIn("Question: What is the capital of France?", result["text"][0])
+        self.assertIn("<assistant>Paris</assistant>", result["text"][0])
 
     def test_fallback_chatml_when_no_template_on_tokenizer(self) -> None:
         """Tokenizer without chat_template should fall back to ChatML standard."""

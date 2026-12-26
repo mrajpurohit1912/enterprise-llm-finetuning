@@ -5,12 +5,12 @@ Clean exports for remote compute adapters.
 
 from src.infrastructure.compute.kaggle import (
     KaggleApiClient,
-    KaggleKernelBuilder,
     KaggleComputeProvider,
+    KaggleKernelBuilder,
 )
 
 __all__ = [
     "KaggleApiClient",
-    "KaggleKernelBuilder",
     "KaggleComputeProvider",
+    "KaggleKernelBuilder",
 ]

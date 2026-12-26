@@ -5,9 +5,9 @@ Unit tests for evaluation domain schemas, DeterministicEvaluator, EvaluatorFacto
 
 import json
 import tempfile
-from pathlib import Path
 import unittest
-from unittest.mock import MagicMock, patch
+from pathlib import Path
+from unittest.mock import MagicMock
 
 import torch
 
@@ -97,10 +97,18 @@ class TestEvaluatorFactory(unittest.TestCase):
         eval_auto_def = EvaluatorFactory.get_evaluator("auto", dataset_name="generic-qa-dataset")
 
         from src.infrastructure.evaluation.financial_evaluator import FinancialEvaluator
+        from src.infrastructure.evaluation.math_evaluator import MathEvaluator
+
         self.assertIsInstance(eval_fin, FinancialEvaluator)
         self.assertIsInstance(eval_finqa, FinancialEvaluator)
         self.assertIsInstance(eval_auto_fin, FinancialEvaluator)
         self.assertIsInstance(eval_auto_def, DeterministicEvaluator)
+        self.assertIsInstance(EvaluatorFactory.get_evaluator("math"), MathEvaluator)
+        self.assertIsInstance(EvaluatorFactory.get_evaluator("gsm8k"), MathEvaluator)
+        self.assertIsInstance(
+            EvaluatorFactory.get_evaluator("auto", dataset_name="openai/gsm8k"),
+            MathEvaluator,
+        )
 
     def test_unsupported_evaluator_raises_error(self) -> None:
         with self.assertRaises(ConfigurationError):
@@ -119,15 +127,11 @@ class TestDeterministicEvaluator(unittest.TestCase):
         mock_param = torch.nn.Parameter(torch.tensor([1.0]))
         mock_model.parameters.return_value = iter([mock_param])
         # Return input_ids (length 3) + generated ids (length 2) for batch of 2
-        mock_model.generate.return_value = torch.tensor(
-            [[101, 102, 103, 201, 202], [101, 102, 103, 201, 202]]
-        )
+        mock_model.generate.return_value = torch.tensor([[101, 102, 103, 201, 202], [101, 102, 103, 201, 202]])
 
         # Mock tokenizer
         mock_tokenizer = MagicMock()
-        mock_tokenizer.return_value = {
-            "input_ids": torch.tensor([[101, 102, 103], [101, 102, 103]])
-        }
+        mock_tokenizer.return_value = {"input_ids": torch.tensor([[101, 102, 103], [101, 102, 103]])}
         mock_tokenizer.batch_decode.return_value = ["Fine-tuned answer", "Different answer"]
         mock_tokenizer.decode.return_value = "Fine-tuned answer"
         mock_tokenizer.pad_token_id = 0
@@ -204,7 +208,7 @@ class TestEvaluateModelUseCase(unittest.TestCase):
             # Verify JSON report exists and is valid
             json_file = Path(tmp_dir) / "evaluation_report.json"
             self.assertTrue(json_file.exists())
-            with open(json_file, "r") as f:
+            with open(json_file) as f:
                 data = json.load(f)
                 self.assertEqual(data["experiment_name"], "officeqa-run")
                 self.assertEqual(data["metrics"]["f1_score"], 1.0)
@@ -212,7 +216,7 @@ class TestEvaluateModelUseCase(unittest.TestCase):
             # Verify Markdown report exists
             md_file = Path(tmp_dir) / "evaluation_report.md"
             self.assertTrue(md_file.exists())
-            with open(md_file, "r") as f:
+            with open(md_file) as f:
                 content = f.read()
                 self.assertIn("Model Evaluation Report", content)
                 self.assertIn("Exact Match (EM)", content)

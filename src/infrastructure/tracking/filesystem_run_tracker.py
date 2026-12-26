@@ -102,9 +102,7 @@ class FileSystemRunTracker(IRunTracker):
         resolve_hf_revisions: bool = True,
         compute_checksums_on_complete: bool = True,
     ) -> None:
-        self._base_outputs_dir = (
-            Path(base_outputs_dir) if base_outputs_dir is not None else Path("outputs")
-        )
+        self._base_outputs_dir = Path(base_outputs_dir) if base_outputs_dir is not None else Path("outputs")
         self._resolve_hf_revisions = resolve_hf_revisions
         self._compute_checksums_on_complete = compute_checksums_on_complete
         self._run_dirs: dict[str, Path] = {}
@@ -131,9 +129,7 @@ class FileSystemRunTracker(IRunTracker):
             # 2. Collect provenance metadata and deterministic input fingerprint
             environment = collect_environment_metadata()
             model_revision = (
-                resolve_hf_model_revision(config.llm_model.llm_model_id)
-                if self._resolve_hf_revisions
-                else None
+                resolve_hf_model_revision(config.llm_model.llm_model_id) if self._resolve_hf_revisions else None
             )
             dataset_revision = (
                 resolve_hf_dataset_revision(
@@ -256,9 +252,7 @@ class FileSystemRunTracker(IRunTracker):
         state = self._require_state(run_id)
         prev_stage = state.stages.get(stage, StageStateRecord())
         duration = (
-            round((now - prev_stage.started_at).total_seconds(), 4)
-            if prev_stage.started_at is not None
-            else None
+            round((now - prev_stage.started_at).total_seconds(), 4) if prev_stage.started_at is not None else None
         )
         merged_details = {**prev_stage.details, **(details or {})}
 
@@ -320,9 +314,7 @@ class FileSystemRunTracker(IRunTracker):
         state = self._require_state(run_id)
         prev_stage = state.stages.get(stage, StageStateRecord())
         duration = (
-            round((now - prev_stage.started_at).total_seconds(), 4)
-            if prev_stage.started_at is not None
-            else None
+            round((now - prev_stage.started_at).total_seconds(), 4) if prev_stage.started_at is not None else None
         )
         merged_details = {**prev_stage.details, **(details or {})}
 
@@ -353,17 +345,13 @@ class FileSystemRunTracker(IRunTracker):
     ) -> PipelineRunManifest:
         try:
             manifest = self._require_manifest(run_id)
-            updated = PipelineRunManifest.model_validate(
-                {**manifest.model_dump(), **update_details}
-            )
+            updated = PipelineRunManifest.model_validate({**manifest.model_dump(), **update_details})
             self._save_manifest(run_id, updated)
             return updated
         except RunTrackingError:
             raise
         except Exception as exc:
-            raise RunTrackingError(
-                f"Failed to update manifest for run '{run_id}': {exc}"
-            ) from exc
+            raise RunTrackingError(f"Failed to update manifest for run '{run_id}': {exc}") from exc
 
     def complete_run(
         self,
@@ -391,11 +379,7 @@ class FileSystemRunTracker(IRunTracker):
         )
         self._save_state(run_id, updated_state)
 
-        checksums = (
-            compute_artifact_checksums(run_dir)
-            if self._compute_checksums_on_complete
-            else {}
-        )
+        checksums = compute_artifact_checksums(run_dir) if self._compute_checksums_on_complete else {}
         manifest = self.update_manifest(
             run_id,
             final_state=PipelineRunState.SUCCEEDED,
@@ -467,13 +451,9 @@ class FileSystemRunTracker(IRunTracker):
         if not state_file.is_file():
             return None
         try:
-            return PipelineRunStateRecord.model_validate_json(
-                state_file.read_text(encoding="utf-8")
-            )
+            return PipelineRunStateRecord.model_validate_json(state_file.read_text(encoding="utf-8"))
         except Exception as exc:
-            raise RunTrackingError(
-                f"Failed to read run state for run '{run_id}': {exc}"
-            ) from exc
+            raise RunTrackingError(f"Failed to read run state for run '{run_id}': {exc}") from exc
 
     def get_manifest(self, run_id: str) -> PipelineRunManifest | None:
         run_dir = self._resolve_run_dir(run_id)
@@ -483,13 +463,9 @@ class FileSystemRunTracker(IRunTracker):
         if not manifest_file.is_file():
             return None
         try:
-            return PipelineRunManifest.model_validate_json(
-                manifest_file.read_text(encoding="utf-8")
-            )
+            return PipelineRunManifest.model_validate_json(manifest_file.read_text(encoding="utf-8"))
         except Exception as exc:
-            raise RunTrackingError(
-                f"Failed to read manifest for run '{run_id}': {exc}"
-            ) from exc
+            raise RunTrackingError(f"Failed to read manifest for run '{run_id}': {exc}") from exc
 
     # ------------------------------------------------------------------
     # Internal Helpers
@@ -536,9 +512,7 @@ class FileSystemRunTracker(IRunTracker):
         except RunTrackingError:
             raise
         except Exception as exc:
-            raise RunTrackingError(
-                f"Failed to persist state for run '{run_id}': {exc}"
-            ) from exc
+            raise RunTrackingError(f"Failed to persist state for run '{run_id}': {exc}") from exc
 
     def _save_manifest(self, run_id: str, manifest: PipelineRunManifest) -> None:
         try:
@@ -550,9 +524,7 @@ class FileSystemRunTracker(IRunTracker):
         except RunTrackingError:
             raise
         except Exception as exc:
-            raise RunTrackingError(
-                f"Failed to persist manifest for run '{run_id}': {exc}"
-            ) from exc
+            raise RunTrackingError(f"Failed to persist manifest for run '{run_id}': {exc}") from exc
 
     @staticmethod
     def _update_latest_pointer(experiment_root: Path, run_id: str, run_dir: Path) -> None:

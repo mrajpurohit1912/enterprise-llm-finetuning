@@ -9,7 +9,7 @@ import logging
 import statistics
 import string
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import torch
 from tqdm import tqdm
@@ -22,6 +22,8 @@ from src.domain.schemas.evaluation_schema import (
     EvaluationSample,
     MetricScores,
 )
+from src.infrastructure.evaluation.answer_extractor import AnswerExtractor
+from src.infrastructure.evaluation.latency_profiler import GenerationLatencyStreamer
 from src.infrastructure.evaluation.numerical_parser import FinancialNumericalParser
 from src.infrastructure.evaluation.sample_extractor import EvaluationSampleExtractor
 
@@ -37,8 +39,8 @@ class FinancialEvaluator(EvaluatorBase):
 
     def __init__(
         self,
-        sample_extractor: Optional[ISampleExtractor] = None,
-        parser: Optional[FinancialNumericalParser] = None,
+        sample_extractor: ISampleExtractor | None = None,
+        parser: FinancialNumericalParser | None = None,
     ) -> None:
         """
         Initialize FinancialEvaluator via Dependency Injection.
@@ -104,12 +106,12 @@ class FinancialEvaluator(EvaluatorBase):
 
         batch_size = max(1, eval_config.batch_size)
         total_generated_tokens = 0
-        evaluated_samples: List[EvaluationSample] = []
+        evaluated_samples: list[EvaluationSample] = []
 
         # NLP metrics
-        exact_matches: List[float] = []
-        f1_scores: List[float] = []
-        rouge_l_scores: List[float] = []
+        exact_matches: list[float] = []
+        f1_scores: list[float] = []
+        rouge_l_scores: list[float] = []
 
         # Quantitative Metrics Tracking
         parseable_count = 0
@@ -117,7 +119,7 @@ class FinancialEvaluator(EvaluatorBase):
         within_1pct_count = 0
         within_custom_tol_count = 0
         sign_match_count = 0
-        relative_errors: List[float] = []
+        relative_errors: list[float] = []
 
         # Error distribution buckets
         bucket_under_1pct = 0
@@ -126,9 +128,9 @@ class FinancialEvaluator(EvaluatorBase):
         bucket_over_20pct = 0
         bucket_unparseable = 0
 
-        sample_latencies_ms: List[float] = []
-        tpot_measurements_ms: List[float] = []
-        ttft_measurements_ms: List[float] = []
+        sample_latencies_ms: list[float] = []
+        tpot_measurements_ms: list[float] = []
+        ttft_measurements_ms: list[float] = []
 
         eval_start_time = time.perf_counter()
         target_tol = eval_config.numerical_tolerance if eval_config.numerical_tolerance is not None else 0.05
@@ -151,8 +153,9 @@ class FinancialEvaluator(EvaluatorBase):
                     inputs = {k: v.to(device) for k, v in encoded.items()}
                     input_length = inputs["input_ids"].shape[1]
 
-                    # Measure batch generation time under inference_mode (no gradient or view tracking)
-                    batch_start = time.perf_counter()
+                    # Measure real TTFT (prefill) and TPOT (decode) via streaming timestamps
+                    latency_streamer = GenerationLatencyStreamer(device=device)
+                    latency_streamer.start()
                     with torch.inference_mode():
                         outputs = model.generate(
                             **inputs,
@@ -160,14 +163,14 @@ class FinancialEvaluator(EvaluatorBase):
                             temperature=eval_config.temperature,
                             do_sample=eval_config.temperature > 0.0,
                             pad_token_id=tokenizer.pad_token_id,
+                            streamer=latency_streamer,
                         )
-                    batch_duration = time.perf_counter() - batch_start
+                    latency_streamer.end()
+                    batch_duration = time.perf_counter() - (latency_streamer.start_time or time.perf_counter())
 
                     # Decode newly generated tokens
                     newly_generated_tokens = outputs[:, input_length:]
-                    decoded_predictions = tokenizer.batch_decode(
-                        newly_generated_tokens, skip_special_tokens=True
-                    )
+                    decoded_predictions = tokenizer.batch_decode(newly_generated_tokens, skip_special_tokens=True)
 
                     batch_new_tokens_count = newly_generated_tokens.numel()
                     total_generated_tokens += batch_new_tokens_count
@@ -175,12 +178,10 @@ class FinancialEvaluator(EvaluatorBase):
                     avg_sample_ms = (batch_duration / len(batch)) * 1000.0
                     sample_latencies_ms.extend([avg_sample_ms] * len(batch))
 
-                    if batch_new_tokens_count > 0:
-                        tpot_ms = (batch_duration / batch_new_tokens_count) * 1000.0
-                        tpot_measurements_ms.append(tpot_ms)
-
-                    ttft_estimate_ms = avg_sample_ms / max(1, newly_generated_tokens.shape[1])
-                    ttft_measurements_ms.append(ttft_estimate_ms)
+                    if latency_streamer.ttft_ms is not None:
+                        ttft_measurements_ms.append(latency_streamer.ttft_ms)
+                    if latency_streamer.tpot_ms is not None:
+                        tpot_measurements_ms.append(latency_streamer.tpot_ms)
 
                     # Explicitly release Python tensor references before metric post-processing
                     del encoded, inputs, outputs, newly_generated_tokens
@@ -191,27 +192,48 @@ class FinancialEvaluator(EvaluatorBase):
                         ground_truth = batch_truths[idx].strip()
                         raw_prompt = batch[idx][0]
 
-                        # 1. Classical NLP overlap
-                        em = self.compute_exact_match(prediction, ground_truth)
-                        f1 = self.compute_token_f1(prediction, ground_truth)
-                        rouge_l = self.compute_rouge_l(prediction, ground_truth)
+                        # 0. Extract final answer segment dynamically (handles CoT/GSM8K/boxed/custom regex)
+                        extracted_pred = AnswerExtractor.extract_answer(
+                            prediction,
+                            strategy=eval_config.answer_format,
+                            custom_regex=eval_config.answer_regex,
+                        )
+                        extracted_truth = AnswerExtractor.extract_answer(
+                            ground_truth,
+                            strategy=eval_config.answer_format,
+                            custom_regex=eval_config.answer_regex,
+                        )
+
+                        # 1. Classical NLP overlap on extracted answers
+                        em = self.compute_exact_match(extracted_pred, extracted_truth)
+                        f1 = self.compute_token_f1(extracted_pred, extracted_truth)
+                        rouge_l = self.compute_rouge_l(extracted_pred, extracted_truth)
 
                         exact_matches.append(em)
                         f1_scores.append(f1)
                         rouge_l_scores.append(rouge_l)
 
                         # 2. Financial Numerical Parsing
-                        pred_num = self._parser.parse_float(prediction)
-                        truth_num = self._parser.parse_float(ground_truth)
+                        pred_num = self._parser.parse_float(extracted_pred, answer_format="raw")
+                        truth_num = self._parser.parse_float(extracted_truth, answer_format="raw")
+                        allow_scale_alignment = (
+                            eval_config.allow_percentage_scale_alignment
+                            if eval_config.allow_percentage_scale_alignment is not None
+                            else True
+                        )
 
-                        rel_err: Optional[float] = None
-                        within_tol: Optional[bool] = None
+                        rel_err: float | None = None
+                        within_tol: bool | None = None
 
                         if pred_num is not None:
                             parseable_count += 1
 
                         if pred_num is not None and truth_num is not None:
-                            rel_err = self._parser.compute_relative_error(pred_num, truth_num)
+                            rel_err = self._parser.compute_relative_error(
+                                pred_num,
+                                truth_num,
+                                allow_scale_alignment=allow_scale_alignment,
+                            )
                             relative_errors.append(rel_err)
 
                             # Tolerance checks
@@ -249,6 +271,8 @@ class FinancialEvaluator(EvaluatorBase):
                                 prompt=raw_prompt,
                                 ground_truth=ground_truth,
                                 prediction=prediction,
+                                extracted_ground_truth=extracted_truth,
+                                extracted_prediction=extracted_pred,
                                 exact_match=(em == 1.0),
                                 f1_score=f1,
                                 parsed_ground_truth=truth_num,
@@ -273,48 +297,37 @@ class FinancialEvaluator(EvaluatorBase):
 
         tol_acc_5pct = within_5pct_count / total_eval_samples if total_eval_samples else 0.0
         tol_acc_1pct = within_1pct_count / total_eval_samples if total_eval_samples else 0.0
+        tol_acc_custom = within_custom_tol_count / total_eval_samples if total_eval_samples else 0.0
         sign_acc = sign_match_count / max(1, len(relative_errors)) if relative_errors else 0.0
         parseable_rate = parseable_count / total_eval_samples if total_eval_samples else 0.0
 
         mre = statistics.median(relative_errors) if relative_errors else None
         mape = statistics.mean(relative_errors) if relative_errors else None
 
-        # Quality Gate Check
+        # Quality Gate Check (honors eval_config.numerical_tolerance)
         passed_quality_gate = True
         if eval_config.min_tolerance_accuracy_threshold is not None:
-            passed_quality_gate = tol_acc_5pct >= eval_config.min_tolerance_accuracy_threshold
+            passed_quality_gate = tol_acc_custom >= eval_config.min_tolerance_accuracy_threshold
         elif eval_config.min_f1_threshold is not None:
             passed_quality_gate = mean_f1 >= eval_config.min_f1_threshold
 
         if eval_config.min_exact_match_threshold is not None:
-            passed_quality_gate = passed_quality_gate and (
-                mean_em >= eval_config.min_exact_match_threshold
-            )
+            passed_quality_gate = passed_quality_gate and (mean_em >= eval_config.min_exact_match_threshold)
 
         # Latency and Telemetry
-        avg_latency = (
-            sum(sample_latencies_ms) / len(sample_latencies_ms)
-            if sample_latencies_ms
-            else 0.0
-        )
-        throughput = (
-            total_generated_tokens / total_elapsed if total_elapsed > 0 else 0.0
-        )
+        avg_latency = sum(sample_latencies_ms) / len(sample_latencies_ms) if sample_latencies_ms else 0.0
+        throughput = total_generated_tokens / total_elapsed if total_elapsed > 0 else 0.0
 
         p50_ttft = statistics.median(ttft_measurements_ms) if ttft_measurements_ms else None
-        p95_ttft = (
-            self._percentile(ttft_measurements_ms, 95) if ttft_measurements_ms else None
-        )
+        p95_ttft = self._percentile(ttft_measurements_ms, 95) if ttft_measurements_ms else None
         p50_tpot = statistics.median(tpot_measurements_ms) if tpot_measurements_ms else None
-        p95_tpot = (
-            self._percentile(tpot_measurements_ms, 95) if tpot_measurements_ms else None
-        )
+        p95_tpot = self._percentile(tpot_measurements_ms, 95) if tpot_measurements_ms else None
 
-        peak_vram_mb: Optional[float] = None
+        peak_vram_mb: float | None = None
         if torch.cuda.is_available() and device.type == "cuda":
             peak_vram_mb = torch.cuda.max_memory_allocated(device) / (1024 * 1024)
 
-        custom_metrics: Dict[str, float] = {
+        custom_metrics: dict[str, float] = {
             "error_bucket_under_1pct": float(bucket_under_1pct),
             "error_bucket_1_to_5pct": float(bucket_1_to_5pct),
             "error_bucket_5_to_20pct": float(bucket_5_to_20pct),
@@ -358,7 +371,7 @@ class FinancialEvaluator(EvaluatorBase):
     # --------------------------------------------------------------------------
 
     @staticmethod
-    def _percentile(data: List[float], p: float) -> float:
+    def _percentile(data: list[float], p: float) -> float:
         if not data:
             return 0.0
         sorted_data = sorted(data)
@@ -375,11 +388,9 @@ class FinancialEvaluator(EvaluatorBase):
         if hasattr(tokenizer, "apply_chat_template") and getattr(tokenizer, "chat_template", None):
             try:
                 messages = [{"role": "user", "content": prompt}]
-                return tokenizer.apply_chat_template(
-                    messages, tokenize=False, add_generation_prompt=True
-                )
-            except Exception:
-                pass
+                return tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+            except Exception:  # noqa: BLE001
+                logger.debug("Chat template formatting unavailable; falling back to raw prompt.")
         return prompt
 
     @staticmethod

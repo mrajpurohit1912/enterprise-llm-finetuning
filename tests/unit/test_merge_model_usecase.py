@@ -82,9 +82,7 @@ class TestMergeModelUseCase(unittest.TestCase):
         self.assertIn("Failed to merge model", str(ctx.exception))
 
     @patch("pathlib.Path.exists")
-    def test_merge_with_explicit_output_and_adapter_dir(
-        self, mock_exists: MagicMock
-    ) -> None:
+    def test_merge_with_explicit_output_and_adapter_dir(self, mock_exists: MagicMock) -> None:
         mock_exists.return_value = True
         mock_base_model = MagicMock()
         mock_peft_model = MagicMock()
@@ -108,9 +106,7 @@ class TestMergeModelUseCase(unittest.TestCase):
                 adapter_dir=parent_adapter_dir,
             )
 
-        self.mock_model_loader.load_adapters.assert_called_once_with(
-            mock_base_model, parent_adapter_dir
-        )
+        self.mock_model_loader.load_adapters.assert_called_once_with(mock_base_model, parent_adapter_dir)
         self.assertEqual(export_path, run_dir / "merged_model")
 
 

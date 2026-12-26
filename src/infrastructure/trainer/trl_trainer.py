@@ -4,7 +4,8 @@ TRL SFTTrainer adapter implementing TrainerBase.
 """
 
 import logging
-from typing import Any, Optional
+from typing import Any
+
 from trl import SFTConfig, SFTTrainer
 
 from src.domain.interfaces.trainer import TrainerBase
@@ -21,9 +22,9 @@ class TrlTrainer(TrainerBase):
         model: Any,
         train_dataset: Any,
         training_args: TrainingArgs,
-        tokenizer: Optional[Any] = None,
-        eval_dataset: Optional[Any] = None,
-        output_dir: Optional[str] = None,
+        tokenizer: Any | None = None,
+        eval_dataset: Any | None = None,
+        output_dir: str | None = None,
         **kwargs: Any,
     ) -> Any:
         """
@@ -43,62 +44,97 @@ class TrlTrainer(TrainerBase):
         """
         save_path = output_dir or "./outputs"
 
-        # 1. Extract hardware configuration                                                                                                                                                            
-        hardware_config = kwargs.pop("hardware_config", None)                                                                                                                                          
-        fsdp_strategy = None                                                                                                                                                                           
-        fsdp_config_dict = None                                                                                                                                                                        
-        deepspeed_arg = None                                                                                                                                                                           
-                                                                                                                                                                                                    
-        if hardware_config is not None:                                                                                                                                                                
-            strategy = hardware_config.distributed_strategy                                                                                                                                            
-                                                                                                                                                                                                    
-            # Handle FSDP                                                                                                                                                                              
-            if strategy == "fsdp":                                                                                                                                                                     
-                sharding = hardware_config.fsdp_config.sharding_strategy  # "full_shard" or "shard_grad_op"                                                                                            
-                fsdp_strategy = f"{sharding} auto_wrap"                                                                                                                                                
-                if hardware_config.fsdp_config.offload_params:                                                                                                                                         
-                    fsdp_strategy += " offload"                                                                                                                                                        
-                fsdp_config_dict = {                                                                                                                                                                   
-                    "min_num_params": 1e8,                                                                                                                                                             
-                    "backward_prefetch": "backward_pre",                                                                                                                                               
-                    "forward_prefetch": True,                                                                                                                                                          
-                }                                                                                                                                                                                      
-                                                                                                                                                                                                    
-            # Handle DeepSpeed                                                                                                                                                                         
-            elif strategy == "deepspeed_stage_2":                                                                                                                                                      
-                deepspeed_arg = str(hardware_config.deepspeed_config_path) if hardware_config.deepspeed_config_path else "configs/ds_zero2.json"                                                       
-            elif strategy == "deepspeed_stage_3":                                                                                                                                                      
-                deepspeed_arg = str(hardware_config.deepspeed_config_path) if hardware_config.deepspeed_config_path else "configs/ds_zero3.json"     
+        # 1. Defensively extract split if DatasetDict is provided (before building SFTConfig)
+        if hasattr(train_dataset, "keys") and hasattr(train_dataset, "__getitem__") and "train" in train_dataset:
+            if eval_dataset is None:
+                eval_dataset = train_dataset.get("test") or train_dataset.get("validation") or train_dataset.get("eval")
+            train_dataset = train_dataset["train"]
 
-        # 2. Inject into SFTConfig                                                                                                                                                                     
-        sft_config = SFTConfig(                                                                                                                                                                        
-            output_dir=save_path,                                                                                                                                                                      
-            dataset_text_field=training_args.dataset_text_field,                                                                                                                                       
-            max_length=training_args.max_length,                                                                                                                                                       
-            per_device_train_batch_size=training_args.per_device_train_batch_size,                                                                                                                     
-            gradient_accumulation_steps=training_args.gradient_accumulation_steps,                                                                                                                     
-            learning_rate=training_args.learning_rate,                                                                                                                                                 
-            logging_steps=training_args.logging_steps,                                                                                                                                                 
-            max_steps=training_args.max_steps,                                                                                                                                                         
-            bf16=training_args.bf16,                                                                                                                                                                   
-            fp16=training_args.fp16,                                                                                                                                                                   
-            optim=training_args.optim,                                                                                                                                                                 
-            save_strategy=training_args.save_strategy,                                                                                                                                                 
-            save_steps=training_args.save_steps,                                                                                                                                                       
-            report_to=training_args.report_to,
+        # 2. Extract monitoring configuration (single source of truth when supplied)
+        monitoring_config = kwargs.pop("monitoring_config", None)
+        logging_steps = training_args.logging_steps
+        save_steps = training_args.save_steps
+        save_total_limit = None
+        eval_strategy = "no"
+        eval_steps = None
+        report_to: str | list[str] = training_args.report_to
+
+        if monitoring_config is not None:
+            logging_steps = monitoring_config.logging_steps
+            save_steps = monitoring_config.save_steps
+            save_total_limit = monitoring_config.save_total_limit
+            if eval_dataset is not None:
+                eval_strategy = "steps"
+                eval_steps = monitoring_config.eval_steps
+            if monitoring_config.telemetry is not None:
+                targets: list[str] = []
+                if monitoring_config.telemetry.enable_wandb:
+                    targets.append("wandb")
+                if monitoring_config.telemetry.enable_tensorboard:
+                    targets.append("tensorboard")
+                if monitoring_config.telemetry.mlflow:
+                    targets.append("mlflow")
+                report_to = targets if targets else "none"
+
+        # 3. Extract hardware configuration
+        hardware_config = kwargs.pop("hardware_config", None)
+        fsdp_strategy = None
+        fsdp_config_dict = None
+        deepspeed_arg = None
+
+        if hardware_config is not None:
+            strategy = hardware_config.distributed_strategy
+
+            # Handle FSDP
+            if strategy == "fsdp":
+                sharding = hardware_config.fsdp_config.sharding_strategy
+                fsdp_strategy = f"{sharding} auto_wrap"
+                if hardware_config.fsdp_config.offload_params:
+                    fsdp_strategy += " offload"
+                fsdp_config_dict = {
+                    "min_num_params": 1e8,
+                    "backward_prefetch": "backward_pre",
+                    "forward_prefetch": True,
+                }
+
+            # Handle DeepSpeed
+            elif strategy == "deepspeed_stage_2":
+                deepspeed_arg = (
+                    str(hardware_config.deepspeed_config_path)
+                    if hardware_config.deepspeed_config_path
+                    else "configs/ds_zero2.json"
+                )
+            elif strategy == "deepspeed_stage_3":
+                deepspeed_arg = (
+                    str(hardware_config.deepspeed_config_path)
+                    if hardware_config.deepspeed_config_path
+                    else "configs/ds_zero3.json"
+                )
+
+        # 4. Inject into SFTConfig
+        sft_config = SFTConfig(
+            output_dir=save_path,
+            dataset_text_field=training_args.dataset_text_field,
+            max_length=training_args.max_length,
+            per_device_train_batch_size=training_args.per_device_train_batch_size,
+            gradient_accumulation_steps=training_args.gradient_accumulation_steps,
+            learning_rate=training_args.learning_rate,
+            logging_steps=logging_steps,
+            max_steps=training_args.max_steps,
+            bf16=training_args.bf16,
+            fp16=training_args.fp16,
+            optim=training_args.optim,
+            save_strategy=training_args.save_strategy,
+            save_steps=save_steps,
+            save_total_limit=save_total_limit,
+            eval_strategy=eval_strategy,
+            eval_steps=eval_steps,
+            report_to=report_to,
             ddp_find_unused_parameters=False,
-            # --- ADD DISTRIBUTED ARGS HERE ---                                                                                                                                                        
-            fsdp=fsdp_strategy,                                                                                                                                                                        
-            fsdp_config=fsdp_config_dict,                                                                                                                                                              
-            deepspeed=deepspeed_arg,                                                                                                                                                                   
-        )    
-
-        # 2. Defensively extract split if DatasetDict is provided
-        if hasattr(train_dataset, "keys") and hasattr(train_dataset, "__getitem__"):
-            if "train" in train_dataset:
-                if eval_dataset is None:
-                    eval_dataset = train_dataset.get("test") or train_dataset.get("validation") or train_dataset.get("eval")
-                train_dataset = train_dataset["train"]
+            fsdp=fsdp_strategy,
+            fsdp_config=fsdp_config_dict,
+            deepspeed=deepspeed_arg,
+        )
 
         callbacks = kwargs.pop("callbacks", None)
 
@@ -121,6 +157,7 @@ class TrlTrainer(TrainerBase):
                 "Aligning trainable adapter parameters to float32 to counteract TRL SFTTrainer automatic bfloat16 cast for FP16 execution..."
             )
             import torch
+
             for param in trainer.model.parameters():
                 if param.requires_grad:
                     param.data = param.data.to(torch.float32)

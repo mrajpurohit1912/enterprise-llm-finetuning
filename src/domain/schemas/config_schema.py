@@ -82,7 +82,9 @@ class TrainingArgs(BaseModel):
     logging_steps: int = Field(default=10, ge=1)
     max_steps: int = Field(default=1000, ge=1)
     bf16: bool = Field(default=True)
-    optim: Literal["adamw_torch", "paged_adamw_8bit", "adamw_hf", "adamw_apex_fused", "adamw_anyprecision"] = Field(default="paged_adamw_8bit")
+    optim: Literal["adamw_torch", "paged_adamw_8bit", "adamw_hf", "adamw_apex_fused", "adamw_anyprecision"] = Field(
+        default="paged_adamw_8bit"
+    )
     fp16: bool = Field(default=False)
     save_strategy: Literal["steps", "epoch"] = Field(default="steps")
     save_steps: int = Field(default=50, ge=1)
@@ -99,9 +101,9 @@ class FsdpConfig(BaseModel):
 
 class HardwareConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
-    distributed_strategy: Literal[
-        "single_gpu", "fsdp", "deepspeed_stage_2", "deepspeed_stage_3"
-    ] = Field(default="single_gpu")
+    distributed_strategy: Literal["single_gpu", "fsdp", "deepspeed_stage_2", "deepspeed_stage_3"] = Field(
+        default="single_gpu"
+    )
     fsdp_config: FsdpConfig = Field(default_factory=FsdpConfig)
     deepspeed_config_path: Path | None = None
 
@@ -183,6 +185,7 @@ class ServingConfig(BaseModel):
 
 class ExperimentConfig(BaseModel):
     """Aggregate Root Configuration validating end-to-end experiment spec."""
+
     model_config = ConfigDict(frozen=True, extra="forbid")
     experiment: ExperimentInfo
     dataset: DatasetConfig
@@ -215,10 +218,7 @@ class ExperimentConfig(BaseModel):
             timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
             auto_name = f"{model_slug}_{data_slug}_{method}-{rank}_{timestamp}"
 
-            if "{auto}" in raw_name:
-                final_name = raw_name.replace("{auto}", auto_name)
-            else:
-                final_name = auto_name
+            final_name = raw_name.replace("{auto}", auto_name) if "{auto}" in raw_name else auto_name
 
             new_exp = self.experiment.model_copy(update={"name": final_name})
             object.__setattr__(self, "experiment", new_exp)

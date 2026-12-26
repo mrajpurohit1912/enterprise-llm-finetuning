@@ -3,7 +3,8 @@ src/application/usecases/preprocess_dataset_usecase.py
 Use case for orchestrating prompt formatting and preprocessing transformations on datasets.
 """
 
-from typing import Any, Optional
+from typing import Any
+
 from src.application.services.dataset_processor import DatasetProcessor
 from src.domain.exceptions import PreprocessingError
 
@@ -20,7 +21,7 @@ class PreprocessDatasetUseCase:
         self,
         dataset: Any,
         remove_columns: bool = False,
-        num_proc: Optional[int] = None,
+        num_proc: int | None = None,
     ) -> Any:
         """
         Execute chat-template preprocessing across dataset splits.

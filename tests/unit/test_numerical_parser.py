@@ -4,6 +4,7 @@ Unit tests for FinancialNumericalParser.
 """
 
 import unittest
+
 from src.infrastructure.evaluation.numerical_parser import FinancialNumericalParser
 
 
@@ -56,6 +57,37 @@ class TestFinancialNumericalParser(unittest.TestCase):
         self.assertIsNone(FinancialNumericalParser.parse_float(""))
         self.assertIsNone(FinancialNumericalParser.parse_float("N/A"))
         self.assertIsNone(FinancialNumericalParser.parse_float("No answer possible"))
+
+    def test_gsm8k_cot_extracts_final_answer_not_first_number(self) -> None:
+        cot = (
+            "Janet sells 16 - 3 - 4 = <<16-3-4=9>>9 duck eggs a day.\n"
+            "She makes 9 * 2 = $<<9*2=18>>18 every day.\n"
+            "#### 18"
+        )
+        self.assertEqual(FinancialNumericalParser.parse_float(cot), 18.0)
+
+    def test_prose_parentheses_and_hyphens_not_treated_as_negative(self) -> None:
+        self.assertEqual(FinancialNumericalParser.parse_float("Step (1): the answer is 42"), 42.0)
+        self.assertAlmostEqual(
+            FinancialNumericalParser.parse_float("year-over-year profit growth: 12%"),
+            0.12,
+            places=4,
+        )
+        self.assertEqual(FinancialNumericalParser.parse_float("16 - 3 = 13"), 13.0)
+
+    def test_disable_scale_alignment_for_math(self) -> None:
+        self.assertGreater(
+            FinancialNumericalParser.compute_relative_error(1800.0, 18.0, allow_scale_alignment=False),
+            90.0,
+        )
+        self.assertFalse(
+            FinancialNumericalParser.is_within_tolerance(1800.0, 18.0, tolerance=0.05, allow_scale_alignment=False)
+        )
+
+    def test_fractions_and_exact_match_helper(self) -> None:
+        self.assertAlmostEqual(FinancialNumericalParser.parse_float("3/4"), 0.75, places=4)
+        self.assertTrue(FinancialNumericalParser.is_exact_numeric_match(18, 18.0))
+        self.assertFalse(FinancialNumericalParser.is_exact_numeric_match(18, 126))
 
 
 if __name__ == "__main__":

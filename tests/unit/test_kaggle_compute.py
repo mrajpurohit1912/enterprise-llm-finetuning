@@ -100,9 +100,7 @@ class TestKaggleKernelBuilder(unittest.TestCase):
             lock_file = output_dir / "requirements-kaggle.lock.txt"
             self.assertTrue(lock_file.exists())
             pkg_lines = [
-                line
-                for line in lock_file.read_text(encoding="utf-8").splitlines()
-                if line and not line.startswith("#")
+                line for line in lock_file.read_text(encoding="utf-8").splitlines() if line and not line.startswith("#")
             ]
             self.assertTrue(any(line.startswith("transformers==") for line in pkg_lines))
             self.assertTrue(any(line.startswith("peft==") for line in pkg_lines))
@@ -141,6 +139,40 @@ class TestKaggleKernelBuilder(unittest.TestCase):
             with self.assertRaises(RemoteComputeError) as ctx:
                 builder.export_kaggle_requirements()
             self.assertIn("Lockfile not found", str(ctx.exception))
+
+    def test_build_package_does_not_embed_secrets(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            builder = KaggleKernelBuilder()
+            config_path = tmp_path / "test_config.yaml"
+            config_path.write_text("experiment:\n  name: 'secret_test'", encoding="utf-8")
+
+            output_dir = tmp_path / "output_package"
+            hf_sentinel = "hf_TEST_SENTINEL_DO_NOT_EMBED"
+            wandb_sentinel = "wandb_TEST_SENTINEL_DO_NOT_EMBED"
+
+            with patch.dict(
+                os.environ,
+                {"HF_TOKEN": hf_sentinel, "WANDB_API_KEY": wandb_sentinel},
+            ):
+                builder.build_package(
+                    experiment_name="secret_test_run",
+                    config_path=config_path,
+                    output_dir=output_dir,
+                    username="test_kaggle_user",
+                )
+
+            for file_path in output_dir.iterdir():
+                content = file_path.read_text(encoding="utf-8")
+                self.assertNotIn(hf_sentinel, content, f"HF_TOKEN leaked into {file_path.name}")
+                self.assertNotIn(wandb_sentinel, content, f"WANDB_API_KEY leaked into {file_path.name}")
+
+            worker_text = (output_dir / "worker.py").read_text(encoding="utf-8")
+            self.assertIn("UserSecretsClient", worker_text)
+            self.assertIn('filter="data"', worker_text)
+            self.assertNotIn("fallback_hf", worker_text)
+            self.assertNotIn("fallback_wandb", worker_text)
+            compile(worker_text, "worker.py", "exec")
 
     def test_build_package_missing_username(self):
         with tempfile.TemporaryDirectory() as tmp_dir:

@@ -9,6 +9,6 @@ from src.infrastructure.compute.kaggle.provider import KaggleComputeProvider
 
 __all__ = [
     "KaggleApiClient",
-    "KaggleKernelBuilder",
     "KaggleComputeProvider",
+    "KaggleKernelBuilder",
 ]

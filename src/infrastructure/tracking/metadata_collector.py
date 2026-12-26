@@ -150,11 +150,7 @@ def compute_artifact_checksums(
     Hash produced artifacts in run_dir, excluding mutable tracking JSONs,
     temporary files, and intermediate trainer checkpoint-* directories.
     """
-    excluded = (
-        exclude_files
-        if exclude_files is not None
-        else {"run_state.json", "manifest.json"}
-    )
+    excluded = exclude_files if exclude_files is not None else {"run_state.json", "manifest.json"}
     checksums: dict[str, str] = {}
 
     if not run_dir.exists():

@@ -6,7 +6,7 @@ Atomic application use case orchestrating model evaluation, scorecard persistenc
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 from src.domain.exceptions import ModelEvaluationError
 from src.domain.interfaces.evaluator import EvaluatorBase
@@ -36,7 +36,7 @@ class EvaluateModelUseCase:
         eval_config: EvaluationConfig,
         experiment_name: str,
         model_id: str,
-        output_dir: Optional[str] = None,
+        output_dir: str | None = None,
     ) -> EvaluationResult:
         """
         Execute evaluation, compute comparative delta (if enabled), and persist scorecards.
@@ -49,8 +49,8 @@ class EvaluateModelUseCase:
         )
 
         try:
-            base_metrics: Optional[MetricScores] = None
-            delta_metrics: Optional[Dict[str, float]] = None
+            base_metrics: MetricScores | None = None
+            delta_metrics: dict[str, float] | None = None
 
             # ------------------------------------------------------------------
             # 1. Optional Comparative Baseline Evaluation (Unadapted Base Model)
@@ -74,18 +74,18 @@ class EvaluateModelUseCase:
                         base_metrics.f1_score,
                     )
                     import torch
+
                     if torch.cuda.is_available():
                         torch.cuda.empty_cache()
                 else:
-                    logger.warning(
-                        "Model does not support 'disable_adapter'. Skipping comparative base evaluation."
-                    )
+                    logger.warning("Model does not support 'disable_adapter'. Skipping comparative base evaluation.")
 
             # ------------------------------------------------------------------
             # 2. Evaluate Adapted / Fine-Tuned Model
             # ------------------------------------------------------------------
             logger.info("Evaluating Fine-Tuned Model checkpoint...")
             import torch
+
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
             result = self.evaluator.evaluate(
@@ -102,15 +102,9 @@ class EvaluateModelUseCase:
             # ------------------------------------------------------------------
             if base_metrics is not None:
                 delta_metrics = {
-                    "delta_exact_match": round(
-                        result.metrics.exact_match - base_metrics.exact_match, 4
-                    ),
-                    "delta_f1_score": round(
-                        result.metrics.f1_score - base_metrics.f1_score, 4
-                    ),
-                    "delta_rouge_l": round(
-                        (result.metrics.rouge_l or 0.0) - (base_metrics.rouge_l or 0.0), 4
-                    ),
+                    "delta_exact_match": round(result.metrics.exact_match - base_metrics.exact_match, 4),
+                    "delta_f1_score": round(result.metrics.f1_score - base_metrics.f1_score, 4),
+                    "delta_rouge_l": round((result.metrics.rouge_l or 0.0) - (base_metrics.rouge_l or 0.0), 4),
                 }
                 if (
                     result.metrics.tolerance_accuracy_5pct is not None
@@ -133,11 +127,15 @@ class EvaluateModelUseCase:
             # 4. Enterprise Quality Gate Assertion
             # ------------------------------------------------------------------
             if eval_config.fail_on_quality_gate_breach and not result.passed_quality_gate:
-                threshold_info = (
-                    f"Min Tolerance 5% Threshold={eval_config.min_tolerance_accuracy_threshold}"
-                    if eval_config.min_tolerance_accuracy_threshold is not None
-                    else f"Min F1 Threshold={eval_config.min_f1_threshold}"
-                )
+                if eval_config.min_exact_match_threshold is not None:
+                    threshold_info = f"Min Exact Match Threshold={eval_config.min_exact_match_threshold}"
+                elif eval_config.min_tolerance_accuracy_threshold is not None:
+                    tol_pct = eval_config.numerical_tolerance * 100
+                    threshold_info = (
+                        f"Min Tolerance ({tol_pct:.1f}%) Threshold={eval_config.min_tolerance_accuracy_threshold}"
+                    )
+                else:
+                    threshold_info = f"Min F1 Threshold={eval_config.min_f1_threshold}"
                 err_msg = f"Quality gate breached! ({threshold_info})"
                 logger.error(err_msg)
                 raise ModelEvaluationError(err_msg)
@@ -153,7 +151,7 @@ class EvaluateModelUseCase:
         except ModelEvaluationError:
             raise
         except Exception as exc:
-            logger.error("EvaluateModelUseCase failed: %s", exc, exc_info=True)
+            logger.exception("EvaluateModelUseCase failed: %s", exc)
             raise ModelEvaluationError(f"Model evaluation failed: {exc}") from exc
 
     def _save_reports(self, result: EvaluationResult, output_dir: Path) -> None:
@@ -195,37 +193,49 @@ class EvaluateModelUseCase:
             f"| **ROUGE-L** | `{result.metrics.rouge_l or 0.0:.4f}` |",
         ]
 
-        # Financial quantitative metrics if present
+        if result.metrics.numeric_exact_match is not None:
+            lines.append(f"| **Numeric Exact Match** | `{result.metrics.numeric_exact_match * 100:.2f}%` |")
+
+        # Financial / quantitative metrics if present
         if result.metrics.tolerance_accuracy_5pct is not None:
-            lines.extend([
-                f"| **Operational Accuracy (<= 5% Error)** | `{result.metrics.tolerance_accuracy_5pct * 100:.2f}%` |",
-                f"| **Strict Accuracy (<= 1% Error)** | `{(result.metrics.tolerance_accuracy_1pct or 0.0) * 100:.2f}%` |",
-                f"| **Sign / Directional Accuracy** | `{(result.metrics.sign_accuracy or 0.0) * 100:.2f}%` |",
-                f"| **Parseable Number Rate** | `{(result.metrics.parseable_number_rate or 0.0) * 100:.2f}%` |",
-            ])
+            lines.extend(
+                [
+                    f"| **Operational Accuracy (<= 5% Error)** | `{result.metrics.tolerance_accuracy_5pct * 100:.2f}%` |",
+                    f"| **Strict Accuracy (<= 1% Error)** | `{(result.metrics.tolerance_accuracy_1pct or 0.0) * 100:.2f}%` |",
+                    f"| **Sign / Directional Accuracy** | `{(result.metrics.sign_accuracy or 0.0) * 100:.2f}%` |",
+                    f"| **Parseable Number Rate** | `{(result.metrics.parseable_number_rate or 0.0) * 100:.2f}%` |",
+                ]
+            )
             if result.metrics.median_relative_error is not None:
-                lines.append(f"| **Median Relative Error (MRE)** | `{result.metrics.median_relative_error * 100:.2f}%` |")
+                lines.append(
+                    f"| **Median Relative Error (MRE)** | `{result.metrics.median_relative_error * 100:.2f}%` |"
+                )
             if result.metrics.mean_absolute_percentage_error is not None:
-                lines.append(f"| **Mean Absolute Pct Error (MAPE)** | `{result.metrics.mean_absolute_percentage_error * 100:.2f}%` |")
+                lines.append(
+                    f"| **Mean Absolute Pct Error (MAPE)** | `{result.metrics.mean_absolute_percentage_error * 100:.2f}%` |"
+                )
 
         lines.append("")
 
         # Error distribution buckets if present
         if result.metrics.custom_metrics and "error_bucket_under_1pct" in result.metrics.custom_metrics:
             cm = result.metrics.custom_metrics
-            lines.extend([
-                "### Error Distribution Breakdown",
-                "",
-                f"- 🟢 **Within 1% Error**: {int(cm.get('error_bucket_under_1pct', 0))} samples",
-                f"- 🟡 **Within 1% - 5% Error**: {int(cm.get('error_bucket_1_to_5pct', 0))} samples",
-                f"- 🟠 **Within 5% - 20% Error**: {int(cm.get('error_bucket_5_to_20pct', 0))} samples",
-                f"- 🔴 **Over 20% Error**: {int(cm.get('error_bucket_over_20pct', 0))} samples",
-                f"- ❌ **Unparseable Output**: {int(cm.get('error_bucket_unparseable', 0))} samples",
-                "",
-            ])
+            lines.extend(
+                [
+                    "### Error Distribution Breakdown",
+                    "",
+                    f"- 🟢 **Within 1% Error**: {int(cm.get('error_bucket_under_1pct', 0))} samples",
+                    f"- 🟡 **Within 1% - 5% Error**: {int(cm.get('error_bucket_1_to_5pct', 0))} samples",
+                    f"- 🟠 **Within 5% - 20% Error**: {int(cm.get('error_bucket_5_to_20pct', 0))} samples",
+                    f"- 🔴 **Over 20% Error**: {int(cm.get('error_bucket_over_20pct', 0))} samples",
+                    f"- ❌ **Unparseable Output**: {int(cm.get('error_bucket_unparseable', 0))} samples",
+                    "",
+                ]
+            )
 
         # 2. Comparative Baseline Delta Table (if evaluated)
         if result.base_model_metrics and result.delta_metrics:
+
             def fmt_delta(val: float) -> str:
                 return f"+{val:.4f}" if val >= 0 else f"{val:.4f}"
 
@@ -239,47 +249,53 @@ class EvaluateModelUseCase:
                 f_tol = (result.metrics.tolerance_accuracy_5pct or 0.0) * 100
                 d_tol = result.delta_metrics["delta_tolerance_accuracy_5pct"] * 100
                 d_sign = "+" if d_tol >= 0 else ""
-                delta_rows.append(f"| **Accuracy (<= 5% Error)** | `{b_tol:.2f}%` | `{f_tol:.2f}%` | `{d_sign}{d_tol:.2f}%` |")
+                delta_rows.append(
+                    f"| **Accuracy (<= 5% Error)** | `{b_tol:.2f}%` | `{f_tol:.2f}%` | `{d_sign}{d_tol:.2f}%` |"
+                )
 
-            lines.extend([
-                "## 2. Comparative Baseline Analysis (Base vs. Fine-Tuned)",
-                "",
-                "| Metric | Base Model (Zero-Shot) | Fine-Tuned Checkpoint | Delta (Δ Uplift) |",
-                "| :--- | :---: | :---: | :---: |",
-                *delta_rows,
-                "",
-            ])
+            lines.extend(
+                [
+                    "## 2. Comparative Baseline Analysis (Base vs. Fine-Tuned)",
+                    "",
+                    "| Metric | Base Model (Zero-Shot) | Fine-Tuned Checkpoint | Delta (Δ Uplift) |",
+                    "| :--- | :---: | :---: | :---: |",
+                    *delta_rows,
+                    "",
+                ]
+            )
 
         # 3. Production Serving & Hardware Telemetry Table
         ttft_p50 = f"{result.ttft_ms_p50:.2f} ms" if result.ttft_ms_p50 is not None else "N/A"
         ttft_p95 = f"{result.ttft_ms_p95:.2f} ms" if result.ttft_ms_p95 is not None else "N/A"
         tpot_p50 = f"{result.tpot_ms_p50:.2f} ms" if result.tpot_ms_p50 is not None else "N/A"
         tpot_p95 = f"{result.tpot_ms_p95:.2f} ms" if result.tpot_ms_p95 is not None else "N/A"
-        peak_vram = (
-            f"{result.peak_memory_mb:.2f} MB" if result.peak_memory_mb is not None else "N/A"
-        )
+        peak_vram = f"{result.peak_memory_mb:.2f} MB" if result.peak_memory_mb is not None else "N/A"
 
-        lines.extend([
-            "## 3. Production Serving & Telemetry",
-            "",
-            "| Telemetry Parameter | Measured Value |",
-            "| :--- | :--- |",
-            f"| **TTFT (Median / P50)** | `{ttft_p50}` |",
-            f"| **TTFT (Tail / P95)** | `{ttft_p95}` |",
-            f"| **TPOT (Median / P50)** | `{tpot_p50}` |",
-            f"| **TPOT (Tail / P95)** | `{tpot_p95}` |",
-            f"| **Avg Latency per Sample** | `{result.latency_per_sample_ms:.2f} ms` |",
-            f"| **Generation Throughput** | `{result.throughput_tokens_per_sec:.2f} tokens/sec` |",
-            f"| **Peak GPU VRAM Allocated** | `{peak_vram}` |",
-            "",
-        ])
+        lines.extend(
+            [
+                "## 3. Production Serving & Telemetry",
+                "",
+                "| Telemetry Parameter | Measured Value |",
+                "| :--- | :--- |",
+                f"| **TTFT (Median / P50)** | `{ttft_p50}` |",
+                f"| **TTFT (Tail / P95)** | `{ttft_p95}` |",
+                f"| **TPOT (Median / P50)** | `{tpot_p50}` |",
+                f"| **TPOT (Tail / P95)** | `{tpot_p95}` |",
+                f"| **Avg Latency per Sample** | `{result.latency_per_sample_ms:.2f} ms` |",
+                f"| **Generation Throughput** | `{result.throughput_tokens_per_sec:.2f} tokens/sec` |",
+                f"| **Peak GPU VRAM Allocated** | `{peak_vram}` |",
+                "",
+            ]
+        )
 
         # 4. Sample Predictions
         if result.sample_details:
-            lines.extend([
-                "## 4. Sample Predictions Inspection (First 3 Samples)",
-                "",
-            ])
+            lines.extend(
+                [
+                    "## 4. Sample Predictions Inspection (First 3 Samples)",
+                    "",
+                ]
+            )
             for i, sample in enumerate(result.sample_details[:3], 1):
                 sample_lines = [
                     f"### Sample {i}",
@@ -289,8 +305,13 @@ class EvaluateModelUseCase:
                     f"- **Sample F1**: `{sample.f1_score:.4f}` (Exact Match: `{sample.exact_match}`)",
                 ]
                 if sample.parsed_prediction is not None and sample.parsed_ground_truth is not None:
-                    tol_str = "✅ Within 5%" if sample.within_tolerance else "❌ Outside 5%"
+                    tol_str = "✅ Within tolerance" if sample.within_tolerance else "❌ Outside tolerance"
                     err_pct = (sample.relative_error or 0.0) * 100.0
+                    if sample.extracted_prediction is not None and sample.extracted_prediction != sample.prediction:
+                        sample_lines.append(
+                            f"- **Extracted Final Answer**: Pred=`{sample.extracted_prediction}`, "
+                            f"Truth=`{sample.extracted_ground_truth}`"
+                        )
                     sample_lines.append(
                         f"- **Numerical Evaluation**: Parsed Pred=`{sample.parsed_prediction}`, "
                         f"Truth=`{sample.parsed_ground_truth}`, Rel Error=`{err_pct:.2f}%` ({tol_str})"

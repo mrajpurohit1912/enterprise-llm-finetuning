@@ -94,9 +94,7 @@ class ModelCardGenerator:
                 lines.append("| :--- | :--- |")
                 for m_name, m_val in metrics.items():
                     if m_val is not None:
-                        val_str = (
-                            f"{m_val:.4f}" if isinstance(m_val, float) else str(m_val)
-                        )
+                        val_str = f"{m_val:.4f}" if isinstance(m_val, float) else str(m_val)
                         lines.append(f"| `{m_name}` | `{val_str}` |")
                 lines.append("")
 
@@ -120,9 +118,7 @@ class ModelCardGenerator:
         lines.append(
             "model = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype=torch.float16, device_map='auto')\n"
         )
-        lines.append(
-            'inputs = tokenizer("Hello! How can I help you today?", return_tensors="pt").to(model.device)'
-        )
+        lines.append('inputs = tokenizer("Hello! How can I help you today?", return_tensors="pt").to(model.device)')
         lines.append("outputs = model.generate(**inputs, max_new_tokens=64)")
         lines.append("print(tokenizer.decode(outputs[0], skip_special_tokens=True))")
         lines.append("```\n")

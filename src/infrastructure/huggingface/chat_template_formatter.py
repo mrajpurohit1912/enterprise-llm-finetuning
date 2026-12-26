@@ -3,11 +3,15 @@ src/infrastructure/huggingface/chat_template_formatter.py
 Applies Jinja2 chat templates to dataset batches for SFT training.
 """
 
-from typing import Any, Dict, List, Optional
+import string
+from typing import Any
+
 from transformers import PreTrainedTokenizerBase
 
 from src.domain.exceptions import PreprocessingError
 from src.domain.interfaces.prompt_formatter import PromptFormatterBase
+
+_MCQ_LABELS = string.ascii_uppercase
 
 
 class ChatTemplateFormatter(PromptFormatterBase):
@@ -19,14 +23,14 @@ class ChatTemplateFormatter(PromptFormatterBase):
     def __init__(
         self,
         tokenizer: PreTrainedTokenizerBase,
-        system_prompt: Optional[str] = None,
+        system_prompt: str | None = None,
     ) -> None:
         if tokenizer is None:
             raise PreprocessingError("Tokenizer cannot be None when initializing ChatTemplateFormatter.")
         self._tokenizer = tokenizer
         self._system_prompt = system_prompt
 
-    def format_batch(self, batch: Dict[str, List[Any]]) -> Dict[str, List[str]]:
+    def format_batch(self, batch: dict[str, list[Any]]) -> dict[str, list[str]]:
         """
         Transform a dataset batch into standardized ChatML / chat-templated text strings.
 
@@ -49,6 +53,23 @@ class ChatTemplateFormatter(PromptFormatterBase):
         for msg_col in ("messages", "conversations", "dialogue"):
             if msg_col in columns:
                 return self._format_messages_column(batch[msg_col])
+
+        # Strategy 1.4: Extractive QA with context & answers dict (e.g. rajpurkar/squad)
+        if {"context", "question", "answers"}.issubset(columns):
+            return self._format_squad_columns(
+                contexts=batch["context"],
+                questions=batch["question"],
+                answers_list=batch["answers"],
+            )
+
+        # Strategy 1.5: Multiple-Choice Questions (MMLU-Pro 'options', MMLU 'choices')
+        mcq_col = "options" if "options" in columns else ("choices" if "choices" in columns else None)
+        if mcq_col is not None and "question" in columns and ("answer" in columns or "answer_index" in columns):
+            return self._format_mcq_columns(
+                questions=batch["question"],
+                options_list=batch[mcq_col],
+                answers=batch["answer"] if "answer" in columns else batch["answer_index"],
+            )
 
         # Strategy 2: Question / Answer or Instruction / Output pairs
         pair_candidates = [
@@ -77,21 +98,79 @@ class ChatTemplateFormatter(PromptFormatterBase):
             f"['messages'], ['question', 'answer'], ['instruction', 'output'], or ['text']."
         )
 
+    def _format_squad_columns(
+        self,
+        contexts: list[Any],
+        questions: list[Any],
+        answers_list: list[Any],
+    ) -> dict[str, list[str]]:
+        """Format extractive QA rows (e.g. rajpurkar/squad) matching EvaluationSampleExtractor."""
+        user_prompts: list[str] = []
+        assistant_answers: list[str] = []
+
+        for context, question, raw_answers in zip(contexts, questions, answers_list, strict=False):
+            answer_text = ""
+            if isinstance(raw_answers, dict):
+                texts = raw_answers.get("text")
+                if isinstance(texts, list) and texts:
+                    answer_text = str(texts[0]).strip()
+            elif raw_answers is not None:
+                answer_text = str(raw_answers).strip()
+
+            prompt = (
+                f"Context: {str(context or '').strip()}\n\n"
+                f"Question: {str(question or '').strip()}\n\n"
+                "Answer concisely using only the context above."
+            )
+            user_prompts.append(prompt)
+            assistant_answers.append(answer_text)
+
+        return self._format_pair_columns(user_inputs=user_prompts, assistant_responses=assistant_answers)
+
+    def _format_mcq_columns(
+        self,
+        questions: list[Any],
+        options_list: list[Any],
+        answers: list[Any],
+    ) -> dict[str, list[str]]:
+        """Format MCQ rows with labeled options matching EvaluationSampleExtractor."""
+        user_prompts: list[str] = []
+        assistant_answers: list[str] = []
+
+        for question, options, raw_answer in zip(questions, options_list, answers, strict=False):
+            opts = options if isinstance(options, list) else []
+            formatted_options = "\n".join(
+                f"{_MCQ_LABELS[idx]}) {str(opt).strip()}" for idx, opt in enumerate(opts) if idx < len(_MCQ_LABELS)
+            )
+            prompt = (
+                f"{str(question or '').strip()}\n\n"
+                f"Options:\n{formatted_options}\n\n"
+                "Reply with only the letter of the correct option (e.g., A)."
+            )
+            if isinstance(raw_answer, int) and 0 <= raw_answer < len(opts):
+                answer_label = _MCQ_LABELS[raw_answer]
+            else:
+                answer_label = str(raw_answer or "").strip().upper()
+            user_prompts.append(prompt)
+            assistant_answers.append(answer_label)
+
+        return self._format_pair_columns(user_inputs=user_prompts, assistant_responses=assistant_answers)
+
     def _format_pair_columns(
         self,
-        user_inputs: List[Any],
-        assistant_responses: List[Any],
-        system_inputs: Optional[List[Any]] = None,
-    ) -> Dict[str, List[str]]:
+        user_inputs: list[Any],
+        assistant_responses: list[Any],
+        system_inputs: list[Any] | None = None,
+    ) -> dict[str, list[str]]:
         """Formats parallel user and assistant column lists into chat messages."""
-        texts: List[str] = []
+        texts: list[str] = []
         batch_size = len(user_inputs)
 
         for idx in range(batch_size):
             user_text = str(user_inputs[idx] or "").strip()
             assistant_text = str(assistant_responses[idx] or "").strip()
 
-            messages: List[Dict[str, str]] = []
+            messages: list[dict[str, str]] = []
 
             # Add system prompt if available
             sys_text = (
@@ -110,15 +189,15 @@ class ChatTemplateFormatter(PromptFormatterBase):
 
         return {"text": texts}
 
-    def _format_messages_column(self, messages_batch: List[Any]) -> Dict[str, List[str]]:
+    def _format_messages_column(self, messages_batch: list[Any]) -> dict[str, list[str]]:
         """Formats a batch of pre-structured message lists."""
-        texts: List[str] = []
+        texts: list[str] = []
 
         for row in messages_batch:
             if not isinstance(row, list):
                 raise PreprocessingError(f"Expected list of messages per row, got {type(row).__name__}")
 
-            normalized_messages: List[Dict[str, str]] = []
+            normalized_messages: list[dict[str, str]] = []
             for item in row:
                 if isinstance(item, dict):
                     # Handle both OpenAI format ({'role': ..., 'content': ...})
@@ -132,7 +211,7 @@ class ChatTemplateFormatter(PromptFormatterBase):
 
         return {"text": texts}
 
-    def _apply_template_or_fallback(self, messages: List[Dict[str, str]]) -> str:
+    def _apply_template_or_fallback(self, messages: list[dict[str, str]]) -> str:
         """Applies tokenizer chat template, falling back to ChatML standard if unavailable."""
         try:
             if hasattr(self._tokenizer, "apply_chat_template") and self._tokenizer.chat_template:
@@ -141,11 +220,11 @@ class ChatTemplateFormatter(PromptFormatterBase):
                     tokenize=False,
                     add_generation_prompt=False,
                 )
-        except Exception:
+        except Exception:  # noqa: BLE001
             pass
 
         # Fallback to standard ChatML format
-        formatted_lines: List[str] = []
+        formatted_lines: list[str] = []
         for msg in messages:
             role = msg.get("role", "user")
             content = msg.get("content", "")

@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from src.domain.exceptions import DatasetIngestionError
-from src.domain.schemas.config_schema import DatasetConfig, DatasetSourceType
+from src.domain.schemas.config_schema import DatasetSourceType
 from src.infrastructure.factories.dataset_factory import DatasetLoaderFactory
 from src.infrastructure.huggingface.huggingface_dataset_loader import HuggingFaceDatasetLoader
 

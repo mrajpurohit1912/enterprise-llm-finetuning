@@ -1,0 +1,199 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+      - "fix/**"
+      - "ci/**"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_SYSTEM_PYTHON: "0"
+  FORCE_COLOR: "1"
+
+jobs:
+  lint-and-format:
+    name: Lint & Format (Ruff)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.13
+        run: uv python install 3.13
+
+      - name: Install lint tooling
+        run: uv sync --frozen --only-group dev
+
+      - name: Run Ruff lint checks
+        run: uv run ruff check src/ tests/
+
+      - name: Verify Ruff formatting
+        run: uv run ruff format --check src/ tests/
+
+  type-check:
+    name: Type Check (basedpyright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true # Flip to false once full third-party stub baseline is green
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.13
+        run: uv python install 3.13
+
+      - name: Install project and dev dependencies
+        run: uv sync --frozen --group dev
+
+      - name: Run basedpyright static analysis
+        run: uv run basedpyright src/
+
+  test:
+    name: Unit Tests & Coverage (pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.13
+        run: uv python install 3.13
+
+      - name: Install core and dev dependencies
+        run: uv sync --frozen --group dev
+
+      - name: Install lightweight serving API deps (skip GPU vLLM wheel on CPU runner)
+        run: |
+          uv export --frozen --extra serving --no-hashes --no-emit-project --no-annotate \
+            | grep -E '^(fastapi|uvicorn|prometheus-fastapi-instrumentator)==' \
+            > /tmp/api-deps.txt
+          uv pip install -r /tmp/api-deps.txt
+
+      - name: Run pytest with coverage gate
+        run: |
+          uv run pytest \
+            --cov=src \
+            --cov-report=term-missing \
+            --cov-report=xml:coverage.xml \
+            --junitxml=pytest-report.xml
+
+      - name: Upload test & coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            coverage.xml
+            pytest-report.xml
+          retention-days: 14
+
+  security-scan:
+    name: Security & Secret Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository (full history for secret scan)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Secret scanning (Gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Export locked runtime requirements for audit
+        run: |
+          uv export --frozen --no-dev --no-hashes --no-emit-project --no-annotate > /tmp/requirements-audit.txt
+
+      - name: Dependency vulnerability audit (pip-audit)
+        continue-on-error: true # Advisory until transitive ML vulnerabilities are triaged
+        run: uvx pip-audit --strict -r /tmp/requirements-audit.txt
+
+  build-package:
+    name: Build Wheel & Sdist
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.13
+        run: uv python install 3.13
+
+      - name: Build distribution artifacts
+        run: uv build
+
+      - name: Verify built package metadata
+        run: uvx twine check dist/*
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-packages
+          path: dist/
+          retention-days: 14
+
+  ci-gate:
+    name: CI Quality Gate
+    if: always()
+    needs:
+      - lint-and-format
+      - test
+      - security-scan
+      - build-package
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check required job outcomes
+        run: |
+          echo "lint-and-format: ${{ needs.lint-and-format.result }}"
+          echo "test:            ${{ needs.test.result }}"
+          echo "security-scan:   ${{ needs.security-scan.result }}"
+          echo "build-package:   ${{ needs.build-package.result }}"
+          if [[ "${{ needs.lint-and-format.result }}" != "success" ]] || \
+             [[ "${{ needs.test.result }}" != "success" ]] || \
+             [[ "${{ needs.security-scan.result }}" != "success" ]] || \
+             [[ "${{ needs.build-package.result }}" != "success" ]]; then
+            echo "::error::One or more required CI checks failed."
+            exit 1
+          fi
+          echo "All required CI quality gates passed."

@@ -52,14 +52,10 @@ class TestUseCases(unittest.TestCase):
         mock_loader.load_data.return_value = self.mock_dataset
 
         usecase = LoadDatasetUseCase(loader=mock_loader)
-        config = DatasetConfig(
-            source=DatasetSourceType.HUGGINGFACE, dataset_name="databricks/officeqa"
-        )
+        config = DatasetConfig(source=DatasetSourceType.HUGGINGFACE, dataset_name="databricks/officeqa")
         result = usecase.execute(config)
 
-        mock_loader.load_data.assert_called_once_with(
-            dataset_name="databricks/officeqa", subset_name=None
-        )
+        mock_loader.load_data.assert_called_once_with(dataset_name="databricks/officeqa", subset_name=None)
         self.assertEqual(result, self.mock_dataset)
 
     def test_load_dataset_usecase_null_loader_raises(self) -> None:
@@ -86,12 +82,8 @@ class TestUseCases(unittest.TestCase):
         """TrainPipelineUsecase should orchestrate config, data loading, tokenizing, and preprocessing."""
         real_config = ExperimentConfig(
             experiment=ExperimentInfo(name="test-pipeline"),
-            dataset=DatasetConfig(
-                source=DatasetSourceType.HUGGINGFACE, dataset_name="test/dataset"
-            ),
-            llm_model=LLMModelConfig(
-                llm_model_id="test/model", trust_remote_code=False
-            ),
+            dataset=DatasetConfig(source=DatasetSourceType.HUGGINGFACE, dataset_name="test/dataset"),
+            llm_model=LLMModelConfig(llm_model_id="test/model", trust_remote_code=False),
         )
 
         mock_config_loader = MagicMock()
@@ -134,12 +126,8 @@ class TestUseCases(unittest.TestCase):
 
         mock_config_loader.load_config.assert_called_once()
         mock_factory.get_loader.assert_called_once_with(DatasetSourceType.HUGGINGFACE)
-        mock_data_loader.load_data.assert_called_once_with(
-            dataset_name="test/dataset", subset_name=None
-        )
-        mock_tokenizer_loader.get_tokenizer.assert_called_once_with(
-            model_name="test/model", trust_remote_code=False
-        )
+        mock_data_loader.load_data.assert_called_once_with(dataset_name="test/dataset", subset_name=None)
+        mock_tokenizer_loader.get_tokenizer.assert_called_once_with(model_name="test/model", trust_remote_code=False)
         mock_llm_loader.load_model.assert_called_once_with(
             model_id="test/model",
             quantization_config=real_config.quantization,
@@ -161,9 +149,7 @@ class TestUseCases(unittest.TestCase):
         self,
     ) -> None:
         mock_config_loader = MagicMock()
-        mock_config_loader.load_config.side_effect = RuntimeError(
-            "Unexpected disk error"
-        )
+        mock_config_loader.load_config.side_effect = RuntimeError("Unexpected disk error")
 
         pipeline = TrainPipelineUsecase(config_loader=mock_config_loader)
         with self.assertRaises(PipelineExecutionError):
@@ -173,12 +159,8 @@ class TestUseCases(unittest.TestCase):
         """When auto_register=True, TrainPipelineUsecase delegates to injected register_model_usecase."""
         real_config = ExperimentConfig(
             experiment=ExperimentInfo(name="test-pipeline"),
-            dataset=DatasetConfig(
-                source=DatasetSourceType.HUGGINGFACE, dataset_name="test/dataset"
-            ),
-            llm_model=LLMModelConfig(
-                llm_model_id="test/model", trust_remote_code=False
-            ),
+            dataset=DatasetConfig(source=DatasetSourceType.HUGGINGFACE, dataset_name="test/dataset"),
+            llm_model=LLMModelConfig(llm_model_id="test/model", trust_remote_code=False),
         )
 
         mock_config_loader = MagicMock()
@@ -217,9 +199,7 @@ class TestUseCases(unittest.TestCase):
         )
 
         result = pipeline.run()
-        self.assertEqual(
-            result.registered_model_uri, "https://huggingface.co/org/model"
-        )
+        self.assertEqual(result.registered_model_uri, "https://huggingface.co/org/model")
         mock_register_usecase.execute.assert_called_once()
 
     def test_train_pipeline_wires_run_tracker_lifecycle_and_registry_lineage(
@@ -232,12 +212,8 @@ class TestUseCases(unittest.TestCase):
 
             real_config = ExperimentConfig(
                 experiment=ExperimentInfo(name="test-pipeline"),
-                dataset=DatasetConfig(
-                    source=DatasetSourceType.HUGGINGFACE, dataset_name="test/dataset"
-                ),
-                llm_model=LLMModelConfig(
-                    llm_model_id="test/model", trust_remote_code=False
-                ),
+                dataset=DatasetConfig(source=DatasetSourceType.HUGGINGFACE, dataset_name="test/dataset"),
+                llm_model=LLMModelConfig(llm_model_id="test/model", trust_remote_code=False),
                 artifact=ArtifactConfig(
                     output_dir=Path(tmp) / "outputs" / "test-pipeline",
                     save_merged_model=False,
@@ -259,17 +235,13 @@ class TestUseCases(unittest.TestCase):
             mock_llm_loader.load_model.return_value = MagicMock()
             mock_llm_loader.apply_peft.return_value = MagicMock()
             mock_train_usecase = MagicMock()
-            mock_train_usecase.execute.return_value = MagicMock(
-                training_loss=0.19, metrics={"train_loss": 0.19}
-            )
+            mock_train_usecase.execute.return_value = MagicMock(training_loss=0.19, metrics={"train_loss": 0.19})
             mock_register_usecase = MagicMock()
             mock_register_usecase.execute.return_value = "hf://org/model"
 
             mock_tracker = MagicMock()
             mock_tracker.initialize_run.return_value = ("run_001", run_dir)
-            mock_tracker.get_manifest.return_value = MagicMock(
-                input_fingerprint="fp_abc123"
-            )
+            mock_tracker.get_manifest.return_value = MagicMock(input_fingerprint="fp_abc123")
 
             pipeline = TrainPipelineUsecase(
                 config_loader=mock_config_loader,
@@ -281,30 +253,22 @@ class TestUseCases(unittest.TestCase):
                 run_tracker=mock_tracker,
             )
 
-            with patch(
-                "src.application.usecases.train_pipeline.WandbTracker.update_run_metadata"
-            ) as mock_wandb_meta:
+            with patch("src.application.usecases.train_pipeline.WandbTracker.update_run_metadata") as mock_wandb_meta:
                 result = pipeline.run()
 
             mock_tracker.initialize_run.assert_called_once()
             mock_tracker.start_run.assert_called_once_with("run_001")
             mock_tracker.complete_run.assert_called_once()
-            mock_wandb_meta.assert_called_once_with(
-                {"pipeline_run_id": "run_001", "input_fingerprint": "fp_abc123"}
-            )
+            mock_wandb_meta.assert_called_once_with({"pipeline_run_id": "run_001", "input_fingerprint": "fp_abc123"})
             self.assertEqual(result.run_id, "run_001")
             self.assertEqual(result.manifest_path, str(run_dir / "manifest.json"))
             self.assertEqual(result.output_dir, str(run_dir))
-            self.assertEqual(
-                mock_train_usecase.execute.call_args.kwargs["output_dir"], str(run_dir)
-            )
+            self.assertEqual(mock_train_usecase.execute.call_args.kwargs["output_dir"], str(run_dir))
             self.assertEqual(
                 mock_register_usecase.execute.call_args.kwargs["custom_metadata"],
                 {"source_run_id": "run_001", "input_fingerprint": "fp_abc123"},
             )
-            skipped_stages = [
-                call.args[1] for call in mock_tracker.skip_stage.call_args_list
-            ]
+            skipped_stages = [call.args[1] for call in mock_tracker.skip_stage.call_args_list]
             self.assertIn(PipelineStage.MODEL_MERGING, skipped_stages)
 
     def test_train_pipeline_records_failure_in_run_tracker(self) -> None:
@@ -314,9 +278,7 @@ class TestUseCases(unittest.TestCase):
             run_dir.mkdir(parents=True)
             real_config = ExperimentConfig(
                 experiment=ExperimentInfo(name="test-pipeline"),
-                dataset=DatasetConfig(
-                    source=DatasetSourceType.HUGGINGFACE, dataset_name="test/dataset"
-                ),
+                dataset=DatasetConfig(source=DatasetSourceType.HUGGINGFACE, dataset_name="test/dataset"),
                 llm_model=LLMModelConfig(llm_model_id="test/model"),
                 artifact=ArtifactConfig(output_dir=Path(tmp) / "outputs" / "test-pipeline"),
             )
@@ -354,9 +316,7 @@ class TestUseCases(unittest.TestCase):
 
             real_config = ExperimentConfig(
                 experiment=ExperimentInfo(name="test-pipeline"),
-                dataset=DatasetConfig(
-                    source=DatasetSourceType.HUGGINGFACE, dataset_name="test/dataset"
-                ),
+                dataset=DatasetConfig(source=DatasetSourceType.HUGGINGFACE, dataset_name="test/dataset"),
                 llm_model=LLMModelConfig(llm_model_id="test/model"),
                 artifact=ArtifactConfig(
                     output_dir=exp_dir,
@@ -409,9 +369,7 @@ class TestUseCases(unittest.TestCase):
             exp_dir = outputs_root / "test-pipeline"
             real_config = ExperimentConfig(
                 experiment=ExperimentInfo(name="test-pipeline"),
-                dataset=DatasetConfig(
-                    source=DatasetSourceType.HUGGINGFACE, dataset_name="test/dataset"
-                ),
+                dataset=DatasetConfig(source=DatasetSourceType.HUGGINGFACE, dataset_name="test/dataset"),
                 llm_model=LLMModelConfig(llm_model_id="test/model"),
                 artifact=ArtifactConfig(
                     output_dir=exp_dir,
@@ -433,9 +391,7 @@ class TestUseCases(unittest.TestCase):
             mock_llm_loader.load_model.return_value = MagicMock()
             mock_llm_loader.apply_peft.return_value = MagicMock()
             mock_train_usecase = MagicMock()
-            mock_train_usecase.execute.return_value = MagicMock(
-                training_loss=0.33, metrics={"train_loss": 0.33}
-            )
+            mock_train_usecase.execute.return_value = MagicMock(training_loss=0.33, metrics={"train_loss": 0.33})
 
             tracker = FileSystemRunTracker(
                 base_outputs_dir=outputs_root,
@@ -464,13 +420,87 @@ class TestUseCases(unittest.TestCase):
             self.assertEqual(m1.final_state, PipelineRunState.SUCCEEDED)
             self.assertEqual(m2.final_state, PipelineRunState.SUCCEEDED)
 
-            index_lines = (
-                (exp_dir / "runs_index.jsonl").read_text(encoding="utf-8").splitlines()
-            )
+            index_lines = (exp_dir / "runs_index.jsonl").read_text(encoding="utf-8").splitlines()
             self.assertEqual(len(index_lines), 4)  # 2 CREATED + 2 SUCCEEDED
             states = [json.loads(line)["state"] for line in index_lines]
             self.assertEqual(states.count("CREATED"), 2)
             self.assertEqual(states.count("SUCCEEDED"), 2)
+
+    def test_train_pipeline_benchmark_base_model_skips_train_peft_merge_registry(self) -> None:
+        """benchmark_base_model=True should evaluate raw base model without LoRA, train, merge, or registry."""
+        from src.domain.schemas.evaluation_schema import EvaluationConfig
+
+        real_config = ExperimentConfig(
+            experiment=ExperimentInfo(name="mmlu-pro-base"),
+            dataset=DatasetConfig(source=DatasetSourceType.HUGGINGFACE, dataset_name="TIGER-Lab/MMLU-Pro"),
+            llm_model=LLMModelConfig(llm_model_id="Qwen/Qwen2.5-3B-Instruct"),
+            evaluation=EvaluationConfig(
+                evaluator_type="deterministic",
+                eval_split="test",
+                benchmark_base_model=True,
+                compare_with_base_model=False,
+            ),
+        )
+        mcq_dataset = DatasetDict(
+            {
+                "test": Dataset.from_dict(
+                    {
+                        "question": ["What is 2+2?"],
+                        "options": [["1", "2", "3", "4"]],
+                        "answer": ["D"],
+                    }
+                )
+            }
+        )
+        mock_config_loader = MagicMock()
+        mock_config_loader.load_config.return_value = real_config
+        mock_data_loader = MagicMock()
+        mock_data_loader.load_data.return_value = mcq_dataset
+        mock_factory = MagicMock()
+        mock_factory.get_loader.return_value = mock_data_loader
+        mock_tokenizer = MagicMock()
+        mock_tokenizer.apply_chat_template.return_value = "<user>Q</user>"
+        mock_tokenizer.chat_template = "mock_template"
+        mock_tokenizer_loader = MagicMock()
+        mock_tokenizer_loader.get_tokenizer.return_value = mock_tokenizer
+        mock_llm_loader = MagicMock()
+        mock_base_model = MagicMock()
+        mock_llm_loader.load_model.return_value = mock_base_model
+        mock_train = MagicMock()
+        mock_eval = MagicMock()
+        mock_eval.execute.return_value = MagicMock(passed_quality_gate=True)
+        mock_merge = MagicMock()
+        mock_register = MagicMock()
+        mock_tracker = MagicMock()
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp) / "run_bench"
+            run_dir.mkdir()
+            mock_tracker.initialize_run.return_value = ("run_bench", run_dir)
+            mock_tracker.get_manifest.return_value = MagicMock(input_fingerprint="fp_bench")
+
+            pipeline = TrainPipelineUsecase(
+                config_loader=mock_config_loader,
+                dataset_loader_factory=mock_factory,
+                tokenizer_loader=mock_tokenizer_loader,
+                llm_model_loader=mock_llm_loader,
+                train_model_usecase=mock_train,
+                evaluate_model_usecase=mock_eval,
+                merging_model_usecase=mock_merge,
+                register_model_usecase=mock_register,
+                run_tracker=mock_tracker,
+            )
+            result = pipeline.run()
+
+        mock_llm_loader.apply_peft.assert_not_called()
+        mock_train.execute.assert_not_called()
+        mock_merge.execute.assert_not_called()
+        mock_register.execute.assert_not_called()
+        mock_eval.execute.assert_called_once()
+        self.assertEqual(result.model, mock_base_model)
+        skipped_stages = [call.args[1] for call in mock_tracker.skip_stage.call_args_list]
+        self.assertIn(PipelineStage.TRAINING, skipped_stages)
+        self.assertIn(PipelineStage.MODEL_MERGING, skipped_stages)
+        self.assertIn(PipelineStage.MODEL_REGISTRY, skipped_stages)
 
 
 if __name__ == "__main__":

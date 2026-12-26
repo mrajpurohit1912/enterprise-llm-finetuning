@@ -4,7 +4,7 @@ Port interface for dataset ingestion.
 """
 
 from abc import ABC, abstractmethod
-from typing import Any, Optional
+from typing import Any
 
 
 class DataLoaderBase(ABC):
@@ -14,8 +14,8 @@ class DataLoaderBase(ABC):
     def load_data(
         self,
         dataset_name: str,
-        split: Optional[str] = None,
-        subset_name: Optional[str] = None,
+        split: str | None = None,
+        subset_name: str | None = None,
     ) -> Any:
         """
         Fetch and load a dataset into a standard dataset structure.

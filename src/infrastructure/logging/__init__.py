@@ -11,8 +11,8 @@ from src.infrastructure.logging.logging_context import (
 )
 
 __all__ = [
-    "setup_logging",
-    "set_logging_context",
-    "get_logging_context",
     "clear_logging_context",
+    "get_logging_context",
+    "set_logging_context",
+    "setup_logging",
 ]

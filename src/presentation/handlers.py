@@ -24,12 +24,7 @@ from src.presentation.presenter import ConsolePresenter
 
 def is_remote_action(args: argparse.Namespace) -> bool:
     """Return True if any remote compute flag is specified."""
-    return bool(
-        args.remote_submit
-        or args.remote_status
-        or args.remote_pull
-        or args.remote_watch
-    )
+    return bool(args.remote_submit or args.remote_status or args.remote_pull or args.remote_watch)
 
 
 def handle_remote_action(
@@ -79,9 +74,7 @@ def handle_remote_action(
                 auto_download=True,
             )
             now_str = datetime.now(UTC).strftime("%H:%M:%S UTC")
-            presenter.render_remote_watch_tick(
-                now_str, res.remote_job_id, res.status.value
-            )
+            presenter.render_remote_watch_tick(now_str, res.remote_job_id, res.status.value)
             if res.status in (RemoteJobStatus.COMPLETED, RemoteJobStatus.FAILED):
                 break
             time.sleep(poll_interval)
@@ -100,6 +93,7 @@ def handle_merge_action(
     merge_usecase = build_merge_usecase(config=config)
     merge_usecase.execute()
     return 0
+
 
 def handle_model_registry_action(
     config: ExperimentConfig,
@@ -129,6 +123,7 @@ def handle_model_registry_action(
 
     return 0
 
+
 def handle_pipeline_action(
     config: ExperimentConfig,
     config_loader: YamlConfigLoader,
@@ -141,6 +136,7 @@ def handle_pipeline_action(
     result = pipeline.run(eval_only=eval_only)
     presenter.render_pipeline_summary(result)
     return 0
+
 
 def handle_serve_action(
     args: argparse.Namespace,
@@ -179,24 +175,16 @@ def handle_serve_action(
     port = port_arg if port_arg is not None else (serving_cfg.port if serving_cfg else 8000)
 
     max_len_arg = getattr(args, "max_model_len", None)
-    max_len = (
-        max_len_arg
-        if max_len_arg is not None
-        else (serving_cfg.max_model_len if serving_cfg else 1024)
-    )
+    max_len = max_len_arg if max_len_arg is not None else (serving_cfg.max_model_len if serving_cfg else 1024)
 
     gpu_util_arg = getattr(args, "gpu_memory_utilization", None)
     gpu_util = (
-        gpu_util_arg
-        if gpu_util_arg is not None
-        else (serving_cfg.gpu_memory_utilization if serving_cfg else 0.90)
+        gpu_util_arg if gpu_util_arg is not None else (serving_cfg.gpu_memory_utilization if serving_cfg else 0.90)
     )
 
     cpu_offload_arg = getattr(args, "cpu_offload_gb", None)
     cpu_offload = (
-        cpu_offload_arg
-        if cpu_offload_arg is not None
-        else (serving_cfg.cpu_offload_gb if serving_cfg else 0.0)
+        cpu_offload_arg if cpu_offload_arg is not None else (serving_cfg.cpu_offload_gb if serving_cfg else 0.0)
     )
 
     log_level = getattr(args, "log_level", "INFO")
@@ -225,4 +213,3 @@ def handle_serve_action(
 
     uvicorn.run(app, host=host, port=port, log_level=log_level)
     return 0
-

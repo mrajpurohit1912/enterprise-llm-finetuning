@@ -5,9 +5,8 @@ Use case for packaging and dispatching training jobs to remote cloud GPU provide
 
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Optional
 
 from src.domain.exceptions import RemoteComputeError
 from src.domain.interfaces.compute_provider import IComputeProvider
@@ -24,7 +23,7 @@ class SubmitRemoteJobUseCase:
     def __init__(
         self,
         compute_provider: IComputeProvider,
-        receipts_dir: Optional[Path] = None,
+        receipts_dir: Path | None = None,
     ) -> None:
         if compute_provider is None:
             raise RemoteComputeError("IComputeProvider implementation cannot be None.")
@@ -63,7 +62,7 @@ class SubmitRemoteJobUseCase:
             "remote_job_id": remote_job_id,
             "provider": self._provider.provider_name,
             "status": RemoteJobStatus.QUEUED.value,
-            "submitted_at": datetime.now(timezone.utc).isoformat(),
+            "submitted_at": datetime.now(UTC).isoformat(),
             "config_path": str(config_path.resolve()),
         }
 

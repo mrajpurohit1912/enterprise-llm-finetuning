@@ -84,9 +84,7 @@ class TransformersInferenceEngine(IInferenceEngine):
         logger.info(
             "transformers_engine_ready",
             device=str(self._model.device),
-            vram_gb=round(torch.cuda.memory_allocated() / (1024**3), 2)
-            if torch.cuda.is_available()
-            else 0.0,
+            vram_gb=round(torch.cuda.memory_allocated() / (1024**3), 2) if torch.cuda.is_available() else 0.0,
         )
 
     @property
@@ -149,15 +147,11 @@ class TransformersInferenceEngine(IInferenceEngine):
 
         return await asyncio.to_thread(_sync_generate)
 
-    async def stream_generate(
-        self, request: ChatCompletionRequest
-    ) -> AsyncIterator[ChatCompletionChunk]:
+    async def stream_generate(self, request: ChatCompletionRequest) -> AsyncIterator[ChatCompletionChunk]:
         """Stream generated token chunks in real-time using TextIteratorStreamer."""
         prompt = self._convert_messages_to_prompt(request.messages)
         inputs = self._tokenizer(prompt, return_tensors="pt").to(self._model.device)
-        streamer = TextIteratorStreamer(
-            self._tokenizer, skip_prompt=True, skip_special_tokens=True
-        )
+        streamer = TextIteratorStreamer(self._tokenizer, skip_prompt=True, skip_special_tokens=True)
 
         gen_kwargs = {
             "input_ids": inputs.input_ids,

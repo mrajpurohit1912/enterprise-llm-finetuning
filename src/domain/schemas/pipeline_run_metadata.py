@@ -61,9 +61,7 @@ class PipelineRunStateRecord(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    run_id: str = Field(
-        ..., description="Globally unique identifier for this execution"
-    )
+    run_id: str = Field(..., description="Globally unique identifier for this execution")
     experiment_name: str = Field(..., description="Logical experiment group name")
     state: PipelineRunState = Field(default=PipelineRunState.CREATED)
     current_stage: PipelineStage | None = Field(default=None)
@@ -103,9 +101,7 @@ class PipelineRunManifest(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    run_id: str = Field(
-        ..., description="Unique execution identifier (UUID/timestamp-based)"
-    )
+    run_id: str = Field(..., description="Unique execution identifier (UUID/timestamp-based)")
     experiment_name: str = Field(..., description="Logical experiment name")
     trigger_mode: str = Field(
         default="train_pipeline",

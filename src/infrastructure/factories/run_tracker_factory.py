@@ -52,8 +52,7 @@ class RunTrackerFactory:
         if tracker_cls is None:
             valid_types = list(cls._registry.keys())
             raise ConfigurationError(
-                f"Unsupported run tracker type '{tracker_type}'. "
-                f"Valid supported types: {valid_types}."
+                f"Unsupported run tracker type '{tracker_type}'. Valid supported types: {valid_types}."
             )
         return tracker_cls(**kwargs)
 

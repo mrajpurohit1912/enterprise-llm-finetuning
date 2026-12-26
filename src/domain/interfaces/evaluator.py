@@ -5,6 +5,7 @@ Abstract base interface for model evaluators following the Dependency Inversion 
 
 from abc import ABC, abstractmethod
 from typing import Any
+
 from src.domain.schemas.evaluation_schema import EvaluationConfig, EvaluationResult
 
 

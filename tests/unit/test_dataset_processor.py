@@ -4,7 +4,7 @@ Unit tests for DatasetProcessor application service.
 """
 
 import unittest
-from unittest.mock import MagicMock
+
 from datasets import Dataset, DatasetDict
 
 from src.application.services.dataset_processor import DatasetProcessor
@@ -16,7 +16,7 @@ class DummyFormatter(PromptFormatterBase):
     """Dummy formatter for unit testing processor."""
 
     def format_batch(self, batch):
-        texts = [f"formatted: {q} -> {a}" for q, a in zip(batch["question"], batch["answer"])]
+        texts = [f"formatted: {q} -> {a}" for q, a in zip(batch["question"], batch["answer"], strict=False)]
         return {"text": texts}
 
 
@@ -48,10 +48,12 @@ class TestDatasetProcessor(unittest.TestCase):
 
     def test_process_dataset_dict(self) -> None:
         """Processing DatasetDict must process all splits."""
-        dataset_dict = DatasetDict({
-            "train": Dataset.from_dict(self.raw_data),
-            "test": Dataset.from_dict({"question": ["Q3"], "answer": ["A3"]}),
-        })
+        dataset_dict = DatasetDict(
+            {
+                "train": Dataset.from_dict(self.raw_data),
+                "test": Dataset.from_dict({"question": ["Q3"], "answer": ["A3"]}),
+            }
+        )
         processed = self.processor.process(dataset_dict)
 
         self.assertIsInstance(processed, DatasetDict)
