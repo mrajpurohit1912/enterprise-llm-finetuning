@@ -86,6 +86,48 @@ class TestEvaluationSampleExtractor(unittest.TestCase):
         self.assertEqual(self.extractor.extract_samples([], config), [])
         self.assertEqual(self.extractor.extract_samples([{"foo": "bar"}], config), [])
 
+    def test_extract_mmlu_pro_options_and_mmlu_choices(self) -> None:
+        dataset = [
+            {
+                "question": "What is 2 + 2?",
+                "options": ["1", "2", "3", "4"],
+                "answer": "D",
+                "category": "math",
+            },
+            {
+                "question": "Capital of France?",
+                "choices": ["Berlin", "Paris", "Rome", "Madrid"],
+                "answer": 1,
+                "subject": "geography",
+            },
+        ]
+        config = EvaluationConfig()
+        samples = self.extractor.extract_samples(dataset, config)
+
+        self.assertEqual(len(samples), 2)
+        self.assertIn("A) 1", samples[0][0])
+        self.assertIn("D) 4", samples[0][0])
+        self.assertEqual(samples[0][1], "D")
+        self.assertIn("B) Paris", samples[1][0])
+        self.assertEqual(samples[1][1], "B")
+
+    def test_extract_squad_context_question_answers_dict(self) -> None:
+        dataset = [
+            {
+                "id": "1",
+                "title": "Notre_Dame",
+                "context": "In 1858 the Virgin Mary appeared to Saint Bernadette Soubirous.",
+                "question": "To whom did she appear?",
+                "answers": {"text": ["Saint Bernadette Soubirous"], "answer_start": [36]},
+            }
+        ]
+        samples = self.extractor.extract_samples(dataset, EvaluationConfig())
+
+        self.assertEqual(len(samples), 1)
+        self.assertIn("Context: In 1858", samples[0][0])
+        self.assertIn("Question: To whom did she appear?", samples[0][0])
+        self.assertEqual(samples[0][1], "Saint Bernadette Soubirous")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -170,6 +170,13 @@ class EvaluationConfig(BaseModel):
 
     # Comparative Baseline Benchmarking
     compare_with_base_model: bool = Field(default=False)
+    benchmark_base_model: bool = Field(
+        default=False,
+        description=(
+            "If True, skips training, LoRA attachment, merging, and registry to benchmark "
+            "the unadapted base model directly (ideal for eval-only datasets like MMLU-Pro)."
+        ),
+    )
 
     # Quality Gate Thresholds
     min_f1_threshold: float | None = Field(default=0.50)

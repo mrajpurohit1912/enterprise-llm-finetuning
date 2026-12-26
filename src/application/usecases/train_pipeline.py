@@ -127,15 +127,16 @@ class TrainPipelineUsecase:
             config = self.config_loader.load_config()
             self.config = config
             base_output_dir = Path(config.artifact.output_dir)
+            benchmark_base = bool(config.evaluation and config.evaluation.benchmark_base_model)
 
             # Resolve upstream adapter/parent BEFORE initialize_run() updates `latest`
             resolved_parent_run_id: str | None = parent_run_id
             eval_adapter_dir: str | None = None
-            if eval_only:
+            if eval_only and not benchmark_base:
                 resolved_parent_run_id, eval_adapter_dir = self._resolve_eval_parent(config, parent_run_id)
 
             if self.run_tracker is not None:
-                trigger_mode = "eval_only" if eval_only else "train_pipeline"
+                trigger_mode = "benchmark_base" if benchmark_base else ("eval_only" if eval_only else "train_pipeline")
                 run_id, run_dir = self.run_tracker.initialize_run(
                     config=config,
                     trigger_mode=trigger_mode,
@@ -192,11 +193,15 @@ class TrainPipelineUsecase:
             )
             self._safe_update_manifest(run_id, dataset_split_sizes=dataset_sizes)
 
-            # 3. Load Quantized Foundation Model and Attach LoRA Adapters
+            # 3. Load Quantized Foundation Model (and Attach/Load LoRA Adapters unless benchmarking base model)
             current_stage = PipelineStage.MODEL_LOAD
             self._track_stage_start(run_id, current_stage)
-            adapter_dir_for_load = eval_adapter_dir if eval_only else None
-            model = self._prepare_model(config, adapter_path=adapter_dir_for_load)
+            adapter_dir_for_load = eval_adapter_dir if (eval_only and not benchmark_base) else None
+            model = self._prepare_model(
+                config,
+                adapter_path=adapter_dir_for_load,
+                attach_peft=not benchmark_base,
+            )
             total_params, trainable_params = _extract_param_counts(model)
             self._track_stage_complete(
                 run_id,
@@ -215,9 +220,12 @@ class TrainPipelineUsecase:
 
             # 4. Execute Model Training Stage
             train_output = None
-            adapter_output_dir: str | None = adapter_dir_for_load if eval_only else None
+            adapter_output_dir: str | None = adapter_dir_for_load if (eval_only and not benchmark_base) else None
             current_stage = PipelineStage.TRAINING
-            if not eval_only and self.train_model_usecase is not None:
+            if benchmark_base:
+                logger.info("Executing in benchmark_base_model mode. Skipping training loop.")
+                self._track_stage_skip(run_id, current_stage, reason="benchmark_base_model=True")
+            elif not eval_only and self.train_model_usecase is not None:
                 self._track_stage_start(
                     run_id,
                     current_stage,
@@ -302,7 +310,9 @@ class TrainPipelineUsecase:
             # 6. Merge Adapter Weights (if enabled)
             merged_model_dir: str | None = None
             current_stage = PipelineStage.MODEL_MERGING
-            if config.artifact.save_merged_model and self.merging_model_usecase is not None:
+            if benchmark_base:
+                self._track_stage_skip(run_id, current_stage, reason="benchmark_base_model=True")
+            elif config.artifact.save_merged_model and self.merging_model_usecase is not None:
                 self._track_stage_start(run_id, current_stage)
                 merge_adapter_path = Path(adapter_output_dir) if adapter_output_dir is not None else active_output_dir
                 export_path = self.merging_model_usecase.execute(
@@ -326,7 +336,9 @@ class TrainPipelineUsecase:
             # 7. Auto-Register Model (if enabled)
             registered_model_uri: str | None = None
             current_stage = PipelineStage.MODEL_REGISTRY
-            if config.registry.auto_register and self.register_model_usecase is not None:
+            if benchmark_base:
+                self._track_stage_skip(run_id, current_stage, reason="benchmark_base_model=True")
+            elif config.registry.auto_register and self.register_model_usecase is not None:
                 self._track_stage_start(
                     run_id,
                     current_stage,
@@ -586,13 +598,19 @@ class TrainPipelineUsecase:
 
         return processed_dataset, tokenizer
 
-    def _prepare_model(self, config: ExperimentConfig, adapter_path: str | None = None) -> Any:
+    def _prepare_model(
+        self,
+        config: ExperimentConfig,
+        adapter_path: str | None = None,
+        attach_peft: bool = True,
+    ) -> Any:
         """
         Execute foundation model loading, precision quantization, and PEFT adapter wrapping.
 
         Args:
             config: Validated experiment configuration.
             adapter_path: Optional path to existing trained adapter checkpoint.
+            attach_peft: Whether to wrap the base model with trainable LoRA adapters.
 
         Returns:
             Any: Configured PEFT / base model ready for training or evaluation.
@@ -663,7 +681,7 @@ class TrainPipelineUsecase:
                 f"Please ensure your experiment name matches the trained checkpoint or outputs directory."
             )
 
-        if config.peft:
+        if attach_peft and config.peft:
             logger.info(
                 "Attaching LoRA adapters (r=%d, alpha=%d)...",
                 config.peft.r,

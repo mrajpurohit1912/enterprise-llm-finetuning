@@ -5,12 +5,69 @@ Implements the ISampleExtractor domain port via Composition.
 """
 
 import logging
+import string
 from typing import Any
 
 from src.domain.interfaces.sample_extractor import ISampleExtractor
 from src.domain.schemas.evaluation_schema import EvaluationConfig
 
 logger = logging.getLogger(__name__)
+
+_MCQ_LABELS = string.ascii_uppercase
+
+
+def _extract_squad_sample(item: dict[str, Any]) -> tuple[str, str] | None:
+    """Format extractive QA rows (e.g. rajpurkar/squad) with context, question, and answers dict."""
+    context = item.get("context")
+    question = item.get("question")
+    raw_answers = item.get("answers")
+    if not context or not question or not isinstance(raw_answers, dict):
+        return None
+
+    texts = raw_answers.get("text")
+    if not isinstance(texts, list) or not texts:
+        return None
+
+    answer_text = str(texts[0]).strip()
+    if not answer_text:
+        return None
+
+    prompt = (
+        f"Context: {str(context).strip()}\n\n"
+        f"Question: {str(question).strip()}\n\n"
+        "Answer concisely using only the context above."
+    )
+    return prompt, answer_text
+
+
+def _extract_mcq_sample(item: dict[str, Any]) -> tuple[str, str] | None:
+    """Format MCQ rows (e.g. MMLU-Pro 'options' or MMLU 'choices') with labeled choices."""
+    question = item.get("question")
+    options = item.get("options") if isinstance(item.get("options"), list) else None
+    if options is None and isinstance(item.get("choices"), list):
+        options = item.get("choices")
+
+    if not question or not options or len(options) > len(_MCQ_LABELS):
+        return None
+
+    raw_answer = item.get("answer")
+    if raw_answer is None and item.get("answer_index") is not None:
+        raw_answer = item.get("answer_index")
+    if raw_answer is None:
+        return None
+
+    if isinstance(raw_answer, int) and 0 <= raw_answer < len(options):
+        answer_label = _MCQ_LABELS[raw_answer]
+    else:
+        answer_label = str(raw_answer).strip().upper()
+
+    formatted_options = "\n".join(f"{_MCQ_LABELS[idx]}) {str(opt).strip()}" for idx, opt in enumerate(options))
+    prompt = (
+        f"{str(question).strip()}\n\n"
+        f"Options:\n{formatted_options}\n\n"
+        "Reply with only the letter of the correct option (e.g., A)."
+    )
+    return prompt, answer_label
 
 
 class EvaluationSampleExtractor(ISampleExtractor):
@@ -80,6 +137,18 @@ class EvaluationSampleExtractor(ISampleExtractor):
                 if user_msgs and assistant_msgs:
                     prompt = user_msgs[-1]
                     answer = assistant_msgs[-1]
+
+            # Priority 2.4: Extractive QA with context & answers dict (e.g. rajpurkar/squad)
+            if prompt is None:
+                squad = _extract_squad_sample(item)
+                if squad is not None:
+                    prompt, answer = squad
+
+            # Priority 2.5: Multiple-Choice Questions (e.g. MMLU-Pro 'options', MMLU 'choices')
+            if prompt is None:
+                mcq = _extract_mcq_sample(item)
+                if mcq is not None:
+                    prompt, answer = mcq
 
             # Priority 3: Ranked Candidate Heuristic Pairs
             if prompt is None:

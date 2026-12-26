@@ -426,6 +426,82 @@ class TestUseCases(unittest.TestCase):
             self.assertEqual(states.count("CREATED"), 2)
             self.assertEqual(states.count("SUCCEEDED"), 2)
 
+    def test_train_pipeline_benchmark_base_model_skips_train_peft_merge_registry(self) -> None:
+        """benchmark_base_model=True should evaluate raw base model without LoRA, train, merge, or registry."""
+        from src.domain.schemas.evaluation_schema import EvaluationConfig
+
+        real_config = ExperimentConfig(
+            experiment=ExperimentInfo(name="mmlu-pro-base"),
+            dataset=DatasetConfig(source=DatasetSourceType.HUGGINGFACE, dataset_name="TIGER-Lab/MMLU-Pro"),
+            llm_model=LLMModelConfig(llm_model_id="Qwen/Qwen2.5-3B-Instruct"),
+            evaluation=EvaluationConfig(
+                evaluator_type="deterministic",
+                eval_split="test",
+                benchmark_base_model=True,
+                compare_with_base_model=False,
+            ),
+        )
+        mcq_dataset = DatasetDict(
+            {
+                "test": Dataset.from_dict(
+                    {
+                        "question": ["What is 2+2?"],
+                        "options": [["1", "2", "3", "4"]],
+                        "answer": ["D"],
+                    }
+                )
+            }
+        )
+        mock_config_loader = MagicMock()
+        mock_config_loader.load_config.return_value = real_config
+        mock_data_loader = MagicMock()
+        mock_data_loader.load_data.return_value = mcq_dataset
+        mock_factory = MagicMock()
+        mock_factory.get_loader.return_value = mock_data_loader
+        mock_tokenizer = MagicMock()
+        mock_tokenizer.apply_chat_template.return_value = "<user>Q</user>"
+        mock_tokenizer.chat_template = "mock_template"
+        mock_tokenizer_loader = MagicMock()
+        mock_tokenizer_loader.get_tokenizer.return_value = mock_tokenizer
+        mock_llm_loader = MagicMock()
+        mock_base_model = MagicMock()
+        mock_llm_loader.load_model.return_value = mock_base_model
+        mock_train = MagicMock()
+        mock_eval = MagicMock()
+        mock_eval.execute.return_value = MagicMock(passed_quality_gate=True)
+        mock_merge = MagicMock()
+        mock_register = MagicMock()
+        mock_tracker = MagicMock()
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp) / "run_bench"
+            run_dir.mkdir()
+            mock_tracker.initialize_run.return_value = ("run_bench", run_dir)
+            mock_tracker.get_manifest.return_value = MagicMock(input_fingerprint="fp_bench")
+
+            pipeline = TrainPipelineUsecase(
+                config_loader=mock_config_loader,
+                dataset_loader_factory=mock_factory,
+                tokenizer_loader=mock_tokenizer_loader,
+                llm_model_loader=mock_llm_loader,
+                train_model_usecase=mock_train,
+                evaluate_model_usecase=mock_eval,
+                merging_model_usecase=mock_merge,
+                register_model_usecase=mock_register,
+                run_tracker=mock_tracker,
+            )
+            result = pipeline.run()
+
+        mock_llm_loader.apply_peft.assert_not_called()
+        mock_train.execute.assert_not_called()
+        mock_merge.execute.assert_not_called()
+        mock_register.execute.assert_not_called()
+        mock_eval.execute.assert_called_once()
+        self.assertEqual(result.model, mock_base_model)
+        skipped_stages = [call.args[1] for call in mock_tracker.skip_stage.call_args_list]
+        self.assertIn(PipelineStage.TRAINING, skipped_stages)
+        self.assertIn(PipelineStage.MODEL_MERGING, skipped_stages)
+        self.assertIn(PipelineStage.MODEL_REGISTRY, skipped_stages)
+
 
 if __name__ == "__main__":
     unittest.main()

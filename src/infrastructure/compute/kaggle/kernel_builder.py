@@ -320,7 +320,8 @@ import torch
 num_gpus = torch.cuda.device_count() if torch.cuda.is_available() else 1
 print(f">>> [Kaggle Worker] Detected {{num_gpus}} available GPU(s).")
 
-if num_gpus > 1:
+benchmark_only = "benchmark_base_model: true" in embedded_yaml.lower()
+if num_gpus > 1 and not benchmark_only:
     print(f">>> [Kaggle Worker] Launching Distributed Data Parallel (DDP) across {{num_gpus}} GPUs via torchrun...")
     launch_cmd = [
         "torchrun",

@@ -3,12 +3,15 @@ src/infrastructure/huggingface/chat_template_formatter.py
 Applies Jinja2 chat templates to dataset batches for SFT training.
 """
 
+import string
 from typing import Any
 
 from transformers import PreTrainedTokenizerBase
 
 from src.domain.exceptions import PreprocessingError
 from src.domain.interfaces.prompt_formatter import PromptFormatterBase
+
+_MCQ_LABELS = string.ascii_uppercase
 
 
 class ChatTemplateFormatter(PromptFormatterBase):
@@ -51,6 +54,23 @@ class ChatTemplateFormatter(PromptFormatterBase):
             if msg_col in columns:
                 return self._format_messages_column(batch[msg_col])
 
+        # Strategy 1.4: Extractive QA with context & answers dict (e.g. rajpurkar/squad)
+        if {"context", "question", "answers"}.issubset(columns):
+            return self._format_squad_columns(
+                contexts=batch["context"],
+                questions=batch["question"],
+                answers_list=batch["answers"],
+            )
+
+        # Strategy 1.5: Multiple-Choice Questions (MMLU-Pro 'options', MMLU 'choices')
+        mcq_col = "options" if "options" in columns else ("choices" if "choices" in columns else None)
+        if mcq_col is not None and "question" in columns and ("answer" in columns or "answer_index" in columns):
+            return self._format_mcq_columns(
+                questions=batch["question"],
+                options_list=batch[mcq_col],
+                answers=batch["answer"] if "answer" in columns else batch["answer_index"],
+            )
+
         # Strategy 2: Question / Answer or Instruction / Output pairs
         pair_candidates = [
             ("query", "answer"),
@@ -77,6 +97,64 @@ class ChatTemplateFormatter(PromptFormatterBase):
             f"Unsupported dataset batch columns: {list(columns)}. Expected columns matching "
             f"['messages'], ['question', 'answer'], ['instruction', 'output'], or ['text']."
         )
+
+    def _format_squad_columns(
+        self,
+        contexts: list[Any],
+        questions: list[Any],
+        answers_list: list[Any],
+    ) -> dict[str, list[str]]:
+        """Format extractive QA rows (e.g. rajpurkar/squad) matching EvaluationSampleExtractor."""
+        user_prompts: list[str] = []
+        assistant_answers: list[str] = []
+
+        for context, question, raw_answers in zip(contexts, questions, answers_list, strict=False):
+            answer_text = ""
+            if isinstance(raw_answers, dict):
+                texts = raw_answers.get("text")
+                if isinstance(texts, list) and texts:
+                    answer_text = str(texts[0]).strip()
+            elif raw_answers is not None:
+                answer_text = str(raw_answers).strip()
+
+            prompt = (
+                f"Context: {str(context or '').strip()}\n\n"
+                f"Question: {str(question or '').strip()}\n\n"
+                "Answer concisely using only the context above."
+            )
+            user_prompts.append(prompt)
+            assistant_answers.append(answer_text)
+
+        return self._format_pair_columns(user_inputs=user_prompts, assistant_responses=assistant_answers)
+
+    def _format_mcq_columns(
+        self,
+        questions: list[Any],
+        options_list: list[Any],
+        answers: list[Any],
+    ) -> dict[str, list[str]]:
+        """Format MCQ rows with labeled options matching EvaluationSampleExtractor."""
+        user_prompts: list[str] = []
+        assistant_answers: list[str] = []
+
+        for question, options, raw_answer in zip(questions, options_list, answers, strict=False):
+            opts = options if isinstance(options, list) else []
+            formatted_options = "\n".join(
+                f"{_MCQ_LABELS[idx]}) {str(opt).strip()}" for idx, opt in enumerate(opts) if idx < len(_MCQ_LABELS)
+            )
+            prompt = (
+                f"{str(question or '').strip()}\n\n"
+                f"Options:\n{formatted_options}\n\n"
+                "Reply with only the letter of the correct option (e.g., A)."
+            )
+            if isinstance(raw_answer, int) and 0 <= raw_answer < len(opts):
+                answer_label = _MCQ_LABELS[raw_answer]
+            else:
+                answer_label = str(raw_answer or "").strip().upper()
+            user_prompts.append(prompt)
+            assistant_answers.append(answer_label)
+
+        return self._format_pair_columns(user_inputs=user_prompts, assistant_responses=assistant_answers)
 
     def _format_pair_columns(
         self,
