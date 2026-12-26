@@ -10,6 +10,7 @@ from trl import SFTConfig, SFTTrainer
 
 from src.domain.interfaces.trainer import TrainerBase
 from src.domain.schemas.config_schema import TrainingArgs
+from src.infrastructure.monitoring.wandb_tracker import WandbTracker
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +76,7 @@ class TrlTrainer(TrainerBase):
                 if monitoring_config.telemetry.mlflow:
                     targets.append("mlflow")
                 report_to = targets if targets else "none"
+        report_to = WandbTracker.resolve_report_to(report_to)
 
         # 3. Extract hardware configuration
         hardware_config = kwargs.pop("hardware_config", None)

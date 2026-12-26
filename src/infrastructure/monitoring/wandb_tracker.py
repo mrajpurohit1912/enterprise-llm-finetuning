@@ -15,6 +15,42 @@ class WandbTracker:
     """Manages the lifecycle of Weights & Biases experiment tracking sessions."""
 
     _is_active: bool = False
+    _init_failed: bool = False
+
+    @classmethod
+    def init_failed(cls) -> bool:
+        """Return True if the most recent WandbTracker.init() attempt failed."""
+        return cls._init_failed
+
+    @classmethod
+    def resolve_report_to(cls, report_to: str | list[str]) -> str | list[str]:
+        """
+        Disable 'wandb' in a Trainer ``report_to`` target when W&B initialization failed,
+        so Hugging Face Trainer does not crash attempting its own ``wandb.init()``.
+        """
+        if not cls._init_failed:
+            return report_to
+
+        if isinstance(report_to, list):
+            filtered = [target for target in report_to if target != "wandb"]
+            if len(filtered) != len(report_to):
+                fallback: str | list[str] = filtered if filtered else "none"
+                logger.warning(
+                    "W&B initialization failed earlier; falling back report_to from %r to %r.",
+                    report_to,
+                    fallback,
+                )
+                return fallback
+            return report_to
+
+        if report_to in {"wandb", "all"}:
+            logger.warning(
+                "W&B initialization failed earlier; falling back report_to from %r to 'none'.",
+                report_to,
+            )
+            return "none"
+
+        return report_to
 
     @classmethod
     def init(
@@ -37,6 +73,7 @@ class WandbTracker:
             bool: True if W&B was initialized successfully, False otherwise.
         """
         if not enabled:
+            cls._init_failed = False
             return False
 
         try:
@@ -48,6 +85,7 @@ class WandbTracker:
                 config=config or {},
             )
             cls._is_active = True
+            cls._init_failed = False
             logger.info("Weights & Biases initialized for project '%s' (run: '%s').", project, run_name)
             return True
         except Exception as exc:  # noqa: BLE001
@@ -57,6 +95,7 @@ class WandbTracker:
                 exc,
             )
             cls._is_active = False
+            cls._init_failed = True
             return False
 
     @classmethod
@@ -91,6 +130,7 @@ class WandbTracker:
             logger.debug("W&B finish encountered an error: %s", exc)
         finally:
             cls._is_active = False
+            cls._init_failed = False
 
     @classmethod
     def log_evaluation_summary(cls, eval_result: EvaluationResult) -> None:

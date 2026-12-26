@@ -244,11 +244,19 @@ try:
             if val:
                 os.environ[secret] = val
                 print(f">>> [Kaggle Worker] Loaded '{{secret}}' from Kaggle Secrets.")
-        except Exception:
+            else:
+                print(f">>> [Kaggle Worker] Warning: '{{secret}}' returned an empty value from Kaggle Secrets.")
+        except Exception as exc:
             if not os.environ.get(secret):
-                print(f">>> [Kaggle Worker] Warning: '{{secret}}' not found in Kaggle Secrets.")
-except Exception:
-    print(">>> [Kaggle Worker] Warning: kaggle_secrets unavailable; relying on runtime environment variables.")
+                print(
+                    f">>> [Kaggle Worker] Warning: failed to load '{{secret}}' from Kaggle Secrets "
+                    f"({{type(exc).__name__}}: {{exc}})."
+                )
+except Exception as exc:
+    print(
+        ">>> [Kaggle Worker] Warning: kaggle_secrets unavailable; relying on runtime environment variables "
+        f"({{type(exc).__name__}}: {{exc}})."
+    )
 
 WORKING_DIR = Path("/kaggle/working")
 REPO_DIR = WORKING_DIR / "enterprise-llm-finetuning"

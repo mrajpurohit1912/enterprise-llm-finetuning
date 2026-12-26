@@ -163,6 +163,24 @@ class TestMonitoring(unittest.TestCase):
             WandbTracker._is_active = False
             WandbTracker.update_run_metadata({"pipeline_run_id": "run_123"})
 
+    def test_wandb_tracker_init_failure_sets_flag_and_falls_back_report_to(self) -> None:
+        try:
+            with patch("wandb.init", side_effect=RuntimeError("No API key configured")):
+                initialized = WandbTracker.init(project="test", enabled=True)
+
+            self.assertFalse(initialized)
+            self.assertTrue(WandbTracker.init_failed())
+            self.assertEqual(WandbTracker.resolve_report_to("wandb"), "none")
+            self.assertEqual(WandbTracker.resolve_report_to("all"), "none")
+            self.assertEqual(WandbTracker.resolve_report_to(["wandb"]), "none")
+            self.assertEqual(WandbTracker.resolve_report_to(["wandb", "tensorboard"]), ["tensorboard"])
+            self.assertEqual(WandbTracker.resolve_report_to("tensorboard"), "tensorboard")
+        finally:
+            WandbTracker.finish()
+
+        self.assertFalse(WandbTracker.init_failed())
+        self.assertEqual(WandbTracker.resolve_report_to(["wandb"]), ["wandb"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -170,6 +170,8 @@ class TestKaggleKernelBuilder(unittest.TestCase):
             worker_text = (output_dir / "worker.py").read_text(encoding="utf-8")
             self.assertIn("UserSecretsClient", worker_text)
             self.assertIn('filter="data"', worker_text)
+            self.assertIn("type(exc).__name__", worker_text)
+            self.assertIn("returned an empty value", worker_text)
             self.assertNotIn("fallback_hf", worker_text)
             self.assertNotIn("fallback_wandb", worker_text)
             compile(worker_text, "worker.py", "exec")
