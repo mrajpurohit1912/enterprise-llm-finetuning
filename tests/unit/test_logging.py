@@ -3,13 +3,8 @@ tests/unit/test_logging.py
 Unit tests for enterprise logging configuration, secret masking, and context propagation.
 """
 
-import io
-import json
 import logging
 import unittest
-from unittest.mock import patch
-
-import structlog
 
 from src.infrastructure.logging.logging_config import (
     inject_context_processor,

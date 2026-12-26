@@ -83,9 +83,9 @@ class TestEvaluatorRealTTFTIntegration(unittest.TestCase):
             streamer = kwargs.get("streamer")
             if emit_tokens and streamer is not None:
                 streamer.put(torch.tensor([[1, 2]]))  # prompt
-                streamer.put(torch.tensor([[3]]))     # token 1
-                streamer.put(torch.tensor([[4]]))     # token 2
-                streamer.put(torch.tensor([[5]]))     # token 3
+                streamer.put(torch.tensor([[3]]))  # token 1
+                streamer.put(torch.tensor([[4]]))  # token 2
+                streamer.put(torch.tensor([[5]]))  # token 3
                 streamer.end()
             return torch.tensor([[1, 2, 3, 4, 5]])
 
@@ -122,15 +122,15 @@ class TestEvaluatorRealTTFTIntegration(unittest.TestCase):
             mock_param.device = torch.device("cpu")
             mock_model.parameters.return_value = iter([mock_param])
 
-            def fake_generate(**kwargs):
+            def fake_generate(current_now=now, **kwargs):
                 streamer = kwargs.get("streamer")
                 if streamer is not None:
                     streamer.put(torch.tensor([[1, 2]]))  # prompt
-                    now[0] += 0.200  # 200ms prefill -> TTFT
+                    current_now[0] += 0.200  # 200ms prefill -> TTFT
                     streamer.put(torch.tensor([[3]]))
-                    now[0] += 0.020  # 20ms decode step -> TPOT
+                    current_now[0] += 0.020  # 20ms decode step -> TPOT
                     streamer.put(torch.tensor([[4]]))
-                    now[0] += 0.020  # 20ms decode step -> TPOT
+                    current_now[0] += 0.020  # 20ms decode step -> TPOT
                     streamer.put(torch.tensor([[5]]))
                     streamer.end()
                 return torch.tensor([[1, 2, 3, 4, 5]])
@@ -148,7 +148,7 @@ class TestEvaluatorRealTTFTIntegration(unittest.TestCase):
 
             with patch(
                 "src.infrastructure.evaluation.latency_profiler.time.perf_counter",
-                side_effect=lambda: now[0],
+                side_effect=lambda current_now=now: current_now[0],
             ):
                 result = evaluator.evaluate(
                     model=mock_model,

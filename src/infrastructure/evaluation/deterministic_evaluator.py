@@ -7,7 +7,7 @@ import collections
 import logging
 import string
 import time
-from typing import Any, List, Optional, Tuple
+from typing import Any
 
 import torch
 
@@ -33,7 +33,7 @@ class DeterministicEvaluator(EvaluatorBase):
     Composes an ISampleExtractor instance for dynamic dataset parsing.
     """
 
-    def __init__(self, sample_extractor: Optional[ISampleExtractor] = None) -> None:
+    def __init__(self, sample_extractor: ISampleExtractor | None = None) -> None:
         self._sample_extractor = sample_extractor or EvaluationSampleExtractor()
 
     def evaluate(
@@ -81,14 +81,14 @@ class DeterministicEvaluator(EvaluatorBase):
 
         batch_size = max(1, eval_config.batch_size)
         total_generated_tokens = 0
-        evaluated_samples: List[EvaluationSample] = []
-        exact_matches: List[float] = []
-        f1_scores: List[float] = []
-        rouge_l_scores: List[float] = []
+        evaluated_samples: list[EvaluationSample] = []
+        exact_matches: list[float] = []
+        f1_scores: list[float] = []
+        rouge_l_scores: list[float] = []
 
-        sample_latencies_ms: List[float] = []
-        tpot_measurements_ms: List[float] = []
-        ttft_measurements_ms: List[float] = []
+        sample_latencies_ms: list[float] = []
+        tpot_measurements_ms: list[float] = []
+        ttft_measurements_ms: list[float] = []
 
         eval_start_time = time.perf_counter()
 
@@ -126,9 +126,7 @@ class DeterministicEvaluator(EvaluatorBase):
 
                 # Decode newly generated tokens (from input_length onwards)
                 newly_generated_tokens = outputs[:, input_length:]
-                decoded_predictions = tokenizer.batch_decode(
-                    newly_generated_tokens, skip_special_tokens=True
-                )
+                decoded_predictions = tokenizer.batch_decode(newly_generated_tokens, skip_special_tokens=True)
 
                 # Batch telemetry (never fabricate TTFT/TPOT when streamer was not invoked)
                 batch_new_tokens_count = newly_generated_tokens.numel()
@@ -192,14 +190,10 @@ class DeterministicEvaluator(EvaluatorBase):
         mean_f1 = sum(f1_scores) / total_eval_samples if total_eval_samples > 0 else 0.0
         mean_rouge_l = sum(rouge_l_scores) / total_eval_samples if total_eval_samples > 0 else 0.0
 
-        avg_latency_ms = (
-            (total_eval_time / total_eval_samples) * 1000.0 if total_eval_samples > 0 else 0.0
-        )
-        throughput = (
-            total_generated_tokens / total_eval_time if total_eval_time > 0 else 0.0
-        )
+        avg_latency_ms = (total_eval_time / total_eval_samples) * 1000.0 if total_eval_samples > 0 else 0.0
+        throughput = total_generated_tokens / total_eval_time if total_eval_time > 0 else 0.0
 
-        def calc_percentile(arr: List[float], p: float) -> Optional[float]:
+        def calc_percentile(arr: list[float], p: float) -> float | None:
             if not arr:
                 return None
             sorted_arr = sorted(arr)
@@ -320,7 +314,7 @@ class DeterministicEvaluator(EvaluatorBase):
         self,
         dataset: Any,
         eval_config: EvaluationConfig,
-    ) -> List[Tuple[str, str]]:
+    ) -> list[tuple[str, str]]:
         """
         Delegates sample extraction to the composed ISampleExtractor instance.
         Maintained for backwards-compatibility.
@@ -333,9 +327,7 @@ class DeterministicEvaluator(EvaluatorBase):
         if hasattr(tokenizer, "apply_chat_template") and getattr(tokenizer, "chat_template", None):
             try:
                 messages = [{"role": "user", "content": prompt}]
-                return tokenizer.apply_chat_template(
-                    messages, tokenize=False, add_generation_prompt=True
-                )
-            except Exception:
-                pass
+                return tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+            except Exception:  # noqa: BLE001
+                logger.debug("Chat template formatting unavailable; falling back to raw prompt.")
         return prompt

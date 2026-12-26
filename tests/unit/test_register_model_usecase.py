@@ -34,9 +34,7 @@ class TestRegisterModelUseCase(unittest.TestCase):
     def setUp(self) -> None:
         self.mock_registry = MagicMock()
         self.mock_registry.provider_name = "mock_registry"
-        self.mock_registry.register_model.return_value = (
-            "https://registry.example.com/models/test-model"
-        )
+        self.mock_registry.register_model.return_value = "https://registry.example.com/models/test-model"
 
         self.temp_dir = Path(tempfile.mkdtemp())
         self.artifact_dir = self.temp_dir / "outputs"
@@ -45,9 +43,7 @@ class TestRegisterModelUseCase(unittest.TestCase):
 
         self.config = ExperimentConfig(
             experiment=ExperimentInfo(name="unit-test-exp", tags=["test", "finance"]),
-            dataset=DatasetConfig(
-                source=DatasetSourceType.HUGGINGFACE, dataset_name="test/dataset"
-            ),
+            dataset=DatasetConfig(source=DatasetSourceType.HUGGINGFACE, dataset_name="test/dataset"),
             llm_model=LLMModelConfig(llm_model_id="meta-llama/Llama-3.2-3B"),
             peft=PEFTConfig(r=16, lora_alpha=32),
             training_args=TrainingArgs(),
@@ -79,9 +75,7 @@ class TestRegisterModelUseCase(unittest.TestCase):
         self.assertEqual(call_kwargs["model_name"], "org/test-finetuned-model")
         self.assertIn("finance", call_kwargs["tags"])
         self.assertIn("fine-tuned", call_kwargs["tags"])
-        self.assertEqual(
-            call_kwargs["metadata"]["base_model"], "meta-llama/Llama-3.2-3B"
-        )
+        self.assertEqual(call_kwargs["metadata"]["base_model"], "meta-llama/Llama-3.2-3B")
 
     def test_register_merged_directory_when_present(self) -> None:
         """When merged_model/ subdirectory exists, it is selected as the registration target."""

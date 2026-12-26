@@ -132,9 +132,7 @@ class TrainPipelineUsecase:
             resolved_parent_run_id: str | None = parent_run_id
             eval_adapter_dir: str | None = None
             if eval_only:
-                resolved_parent_run_id, eval_adapter_dir = self._resolve_eval_parent(
-                    config, parent_run_id
-                )
+                resolved_parent_run_id, eval_adapter_dir = self._resolve_eval_parent(config, parent_run_id)
 
             if self.run_tracker is not None:
                 trigger_mode = "eval_only" if eval_only else "train_pipeline"
@@ -242,9 +240,7 @@ class TrainPipelineUsecase:
                 logger.info("Executing in eval-only mode. Skipping training loop.")
                 self._track_stage_skip(run_id, current_stage, reason="eval_only=True")
             else:
-                self._track_stage_skip(
-                    run_id, current_stage, reason="train_model_usecase not configured"
-                )
+                self._track_stage_skip(run_id, current_stage, reason="train_model_usecase not configured")
 
             # Extract metrics from training output if available
             train_loss, metrics = self._extract_train_metrics(train_output)
@@ -253,14 +249,9 @@ class TrainPipelineUsecase:
             eval_result = None
             evaluation_report_path: str | None = None
             current_stage = PipelineStage.MODEL_EVALUATION
-            if (
-                self.evaluate_model_usecase is not None
-                and config.evaluation is not None
-            ):
+            if self.evaluate_model_usecase is not None and config.evaluation is not None:
                 eval_split_name = config.evaluation.eval_split
-                eval_dataset = self._extract_eval_dataset(
-                    processed_dataset, eval_split_name
-                )
+                eval_dataset = self._extract_eval_dataset(processed_dataset, eval_split_name)
 
                 if eval_dataset is not None and len(eval_dataset) > 0:
                     self._track_stage_start(
@@ -285,9 +276,7 @@ class TrainPipelineUsecase:
                         model_id=config.llm_model.llm_model_id,
                         output_dir=str(active_output_dir),
                     )
-                    evaluation_report_path = str(
-                        active_output_dir / "evaluation_report.json"
-                    )
+                    evaluation_report_path = str(active_output_dir / "evaluation_report.json")
                     WandbTracker.log_evaluation_summary(eval_result)
                     self._track_stage_complete(
                         run_id,
@@ -308,23 +297,14 @@ class TrainPipelineUsecase:
                         reason=f"evaluation split '{eval_split_name}' not found or empty",
                     )
             else:
-                self._track_stage_skip(
-                    run_id, current_stage, reason="evaluation not configured"
-                )
+                self._track_stage_skip(run_id, current_stage, reason="evaluation not configured")
 
             # 6. Merge Adapter Weights (if enabled)
             merged_model_dir: str | None = None
             current_stage = PipelineStage.MODEL_MERGING
-            if (
-                config.artifact.save_merged_model
-                and self.merging_model_usecase is not None
-            ):
+            if config.artifact.save_merged_model and self.merging_model_usecase is not None:
                 self._track_stage_start(run_id, current_stage)
-                merge_adapter_path = (
-                    Path(adapter_output_dir)
-                    if adapter_output_dir is not None
-                    else active_output_dir
-                )
+                merge_adapter_path = Path(adapter_output_dir) if adapter_output_dir is not None else active_output_dir
                 export_path = self.merging_model_usecase.execute(
                     output_dir=active_output_dir,
                     adapter_dir=merge_adapter_path,
@@ -346,10 +326,7 @@ class TrainPipelineUsecase:
             # 7. Auto-Register Model (if enabled)
             registered_model_uri: str | None = None
             current_stage = PipelineStage.MODEL_REGISTRY
-            if (
-                config.registry.auto_register
-                and self.register_model_usecase is not None
-            ):
+            if config.registry.auto_register and self.register_model_usecase is not None:
                 self._track_stage_start(
                     run_id,
                     current_stage,
@@ -373,9 +350,7 @@ class TrainPipelineUsecase:
                 if custom_metadata is not None:
                     register_kwargs["custom_metadata"] = custom_metadata
 
-                registered_model_uri = self.register_model_usecase.execute(
-                    **register_kwargs
-                )
+                registered_model_uri = self.register_model_usecase.execute(**register_kwargs)
                 self._track_stage_complete(
                     run_id,
                     current_stage,
@@ -405,11 +380,7 @@ class TrainPipelineUsecase:
                     registered_model_uri=registered_model_uri,
                     train_loss=train_loss,
                     metrics=metrics,
-                    passed_quality_gate=(
-                        eval_result.passed_quality_gate
-                        if eval_result is not None
-                        else None
-                    ),
+                    passed_quality_gate=(eval_result.passed_quality_gate if eval_result is not None else None),
                 )
 
             return TrainPipelineResult(
@@ -433,9 +404,7 @@ class TrainPipelineUsecase:
             raise
         except Exception as exc:
             elapsed_seconds = time.perf_counter() - pipeline_start_time
-            logger.exception(
-                "Pipeline execution failed after %.2f seconds.", elapsed_seconds
-            )
+            logger.exception("Pipeline execution failed after %.2f seconds.", elapsed_seconds)
             self._safe_fail_run(run_id, exc, current_stage)
             raise PipelineExecutionError(f"Pipeline execution failed: {exc}") from exc
         finally:
@@ -521,9 +490,7 @@ class TrainPipelineUsecase:
     @staticmethod
     def _compute_dataset_sizes(processed_dataset: Any) -> dict[str, int]:
         if hasattr(processed_dataset, "keys"):
-            return {
-                split: len(processed_dataset[split]) for split in processed_dataset
-            }
+            return {split: len(processed_dataset[split]) for split in processed_dataset}
         if hasattr(processed_dataset, "__len__"):
             return {"train": len(processed_dataset)}
         return {}
@@ -537,9 +504,7 @@ class TrainPipelineUsecase:
         train_loss = getattr(train_output, "training_loss", None)
         metrics = getattr(train_output, "metrics", None)
         if isinstance(train_output, dict):
-            train_loss = train_output.get(
-                "training_loss", train_output.get("train_loss")
-            )
+            train_loss = train_output.get("training_loss", train_output.get("train_loss"))
             metrics = train_output
         return train_loss, metrics
 
@@ -548,13 +513,9 @@ class TrainPipelineUsecase:
         if hasattr(processed_dataset, "get"):
             eval_dataset = processed_dataset.get(eval_split_name)
             if eval_dataset is None and eval_split_name == "test":
-                eval_dataset = processed_dataset.get(
-                    "validation"
-                ) or processed_dataset.get("eval")
+                eval_dataset = processed_dataset.get("validation") or processed_dataset.get("eval")
             return eval_dataset
-        if hasattr(processed_dataset, "__getitem__") and hasattr(
-            processed_dataset, "keys"
-        ):
+        if hasattr(processed_dataset, "__getitem__") and hasattr(processed_dataset, "keys"):
             return processed_dataset.get(eval_split_name)
         return None
 
@@ -582,20 +543,10 @@ class TrainPipelineUsecase:
         raw_dataset = load_usecase.execute(dataset_config=config.dataset)
 
         # Enterprise holdout split: if dataset lacks an eval split, auto-generate reproducible holdout partition
-        eval_split_target = config.dataset.eval_split or (
-            config.evaluation.eval_split if config.evaluation else "test"
-        )
+        eval_split_target = config.dataset.eval_split or (config.evaluation.eval_split if config.evaluation else "test")
         if eval_split_target:
-            if (
-                hasattr(raw_dataset, "keys")
-                and eval_split_target not in raw_dataset
-                and "train" in raw_dataset
-            ):
-                train_len = (
-                    len(raw_dataset["train"])
-                    if hasattr(raw_dataset["train"], "__len__")
-                    else 0
-                )
+            if hasattr(raw_dataset, "keys") and eval_split_target not in raw_dataset and "train" in raw_dataset:
+                train_len = len(raw_dataset["train"]) if hasattr(raw_dataset["train"], "__len__") else 0
                 if train_len > 1:
                     test_size = 0.15 if train_len >= 5 else 1
                     logger.info(
@@ -603,15 +554,11 @@ class TrainPipelineUsecase:
                         eval_split_target,
                         config.experiment.seed,
                     )
-                    splits = raw_dataset["train"].train_test_split(
-                        test_size=test_size, seed=config.experiment.seed
-                    )
+                    splits = raw_dataset["train"].train_test_split(test_size=test_size, seed=config.experiment.seed)
                     if eval_split_target != "test":
                         splits[eval_split_target] = splits.pop("test")
                     raw_dataset = splits
-            elif hasattr(raw_dataset, "train_test_split") and not hasattr(
-                raw_dataset, "keys"
-            ):
+            elif hasattr(raw_dataset, "train_test_split") and not hasattr(raw_dataset, "keys"):
                 ds_len = len(raw_dataset) if hasattr(raw_dataset, "__len__") else 0
                 if ds_len > 1:
                     test_size = 0.15 if ds_len >= 5 else 1
@@ -620,16 +567,12 @@ class TrainPipelineUsecase:
                         eval_split_target,
                         config.experiment.seed,
                     )
-                    splits = raw_dataset.train_test_split(
-                        test_size=test_size, seed=config.experiment.seed
-                    )
+                    splits = raw_dataset.train_test_split(test_size=test_size, seed=config.experiment.seed)
                     if eval_split_target != "test":
                         splits[eval_split_target] = splits.pop("test")
                     raw_dataset = splits
 
-        logger.info(
-            "Initializing tokenizer for model: '%s'...", config.llm_model.llm_model_id
-        )
+        logger.info("Initializing tokenizer for model: '%s'...", config.llm_model.llm_model_id)
         tokenizer = self.tokenizer_loader.get_tokenizer(
             model_name=config.llm_model.llm_model_id,
             trust_remote_code=config.llm_model.trust_remote_code,
@@ -643,9 +586,7 @@ class TrainPipelineUsecase:
 
         return processed_dataset, tokenizer
 
-    def _prepare_model(
-        self, config: ExperimentConfig, adapter_path: str | None = None
-    ) -> Any:
+    def _prepare_model(self, config: ExperimentConfig, adapter_path: str | None = None) -> Any:
         """
         Execute foundation model loading, precision quantization, and PEFT adapter wrapping.
 
@@ -671,33 +612,18 @@ class TrainPipelineUsecase:
             candidate_dirs = [p, p / p.name]
 
             # Heuristic 1: If experiment name had suffixes (e.g. '-evaluation', '_eval'), check base experiment directory
-            cleaned_name = (
-                p.name.replace("-evaluation", "")
-                .replace("_evaluation", "")
-                .replace("-eval", "")
-            )
+            cleaned_name = p.name.replace("-evaluation", "").replace("_evaluation", "").replace("-eval", "")
             if cleaned_name != p.name and p.parent.exists():
                 fallback_dir = p.parent / cleaned_name
                 candidate_dirs.extend([fallback_dir, fallback_dir / cleaned_name])
                 if fallback_dir.exists():
-                    candidate_dirs.extend(
-                        [
-                            f.parent
-                            for f in fallback_dir.glob("**/adapter_model.safetensors")
-                        ]
-                    )
-                    candidate_dirs.extend(
-                        [f.parent for f in fallback_dir.glob("**/adapter_model.bin")]
-                    )
+                    candidate_dirs.extend([f.parent for f in fallback_dir.glob("**/adapter_model.safetensors")])
+                    candidate_dirs.extend([f.parent for f in fallback_dir.glob("**/adapter_model.bin")])
 
             # Also search any nested directories (e.g. from Kaggle unzipped outputs)
             if p.exists():
-                candidate_dirs.extend(
-                    [f.parent for f in p.glob("**/adapter_model.safetensors")]
-                )
-                candidate_dirs.extend(
-                    [f.parent for f in p.glob("**/adapter_model.bin")]
-                )
+                candidate_dirs.extend([f.parent for f in p.glob("**/adapter_model.safetensors")])
+                candidate_dirs.extend([f.parent for f in p.glob("**/adapter_model.bin")])
 
             # Heuristic 2: Check outputs/ root for any adapter matching the experiment prefix
             outputs_root = p.parent if p.parent.exists() else Path("outputs")
@@ -712,16 +638,12 @@ class TrainPipelineUsecase:
 
             seen_dirs = set()
             for candidate in candidate_dirs:
-                cand_str = (
-                    str(candidate.resolve()) if candidate.exists() else str(candidate)
-                )
+                cand_str = str(candidate.resolve()) if candidate.exists() else str(candidate)
                 if cand_str in seen_dirs:
                     continue
                 seen_dirs.add(cand_str)
 
-                if (candidate / "adapter_model.safetensors").exists() or (
-                    candidate / "adapter_model.bin"
-                ).exists():
+                if (candidate / "adapter_model.safetensors").exists() or (candidate / "adapter_model.bin").exists():
                     try:
                         from peft import PeftModel
 
@@ -729,14 +651,10 @@ class TrainPipelineUsecase:
                             "Loading existing trained LoRA adapter from '%s'...",
                             candidate,
                         )
-                        self.peft_model = PeftModel.from_pretrained(
-                            self.llm_base_model, str(candidate)
-                        )
+                        self.peft_model = PeftModel.from_pretrained(self.llm_base_model, str(candidate))
                         return self.peft_model
                     except Exception as exc:  # noqa: BLE001
-                        logger.warning(
-                            "Failed to load adapter from '%s': %s.", candidate, exc
-                        )
+                        logger.warning("Failed to load adapter from '%s': %s.", candidate, exc)
 
             # Defensive failure boundary: in eval-only mode, never evaluate an untrained empty adapter
             raise ModelLoadError(
@@ -788,11 +706,7 @@ class TrainPipelineUsecase:
         eval_split = None
         if hasattr(train_dataset, "keys") and hasattr(train_dataset, "__getitem__"):
             train_split = train_dataset.get("train", next(iter(train_dataset.values())))
-            eval_split = (
-                train_dataset.get("test")
-                or train_dataset.get("validation")
-                or train_dataset.get("eval")
-            )
+            eval_split = train_dataset.get("test") or train_dataset.get("validation") or train_dataset.get("eval")
             logger.info(
                 "Extracted 'train' partition (%d examples) for training.",
                 len(train_split),

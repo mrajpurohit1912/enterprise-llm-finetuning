@@ -50,7 +50,7 @@ class WandbTracker:
             cls._is_active = True
             logger.info("Weights & Biases initialized for project '%s' (run: '%s').", project, run_name)
             return True
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             logger.warning(
                 "W&B initialization failed (proceeding without W&B): %s. "
                 "Ensure WANDB_API_KEY is set or run 'wandb login'.",
@@ -87,7 +87,7 @@ class WandbTracker:
             if cls._is_active or wandb.run is not None:
                 wandb.finish()
                 logger.info("Weights & Biases run closed cleanly.")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             logger.debug("W&B finish encountered an error: %s", exc)
         finally:
             cls._is_active = False
@@ -196,5 +196,5 @@ class WandbTracker:
 
             wandb.log(summary_payload)
             logger.info("Evaluation scorecard and interactive sample table logged to Weights & Biases successfully.")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             logger.warning("Failed to log evaluation summary to W&B: %s", exc)

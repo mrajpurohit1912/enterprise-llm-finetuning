@@ -100,9 +100,7 @@ class TestKaggleKernelBuilder(unittest.TestCase):
             lock_file = output_dir / "requirements-kaggle.lock.txt"
             self.assertTrue(lock_file.exists())
             pkg_lines = [
-                line
-                for line in lock_file.read_text(encoding="utf-8").splitlines()
-                if line and not line.startswith("#")
+                line for line in lock_file.read_text(encoding="utf-8").splitlines() if line and not line.startswith("#")
             ]
             self.assertTrue(any(line.startswith("transformers==") for line in pkg_lines))
             self.assertTrue(any(line.startswith("peft==") for line in pkg_lines))

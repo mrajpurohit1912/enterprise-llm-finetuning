@@ -3,7 +3,8 @@ src/infrastructure/huggingface/chat_template_formatter.py
 Applies Jinja2 chat templates to dataset batches for SFT training.
 """
 
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 from transformers import PreTrainedTokenizerBase
 
 from src.domain.exceptions import PreprocessingError
@@ -19,14 +20,14 @@ class ChatTemplateFormatter(PromptFormatterBase):
     def __init__(
         self,
         tokenizer: PreTrainedTokenizerBase,
-        system_prompt: Optional[str] = None,
+        system_prompt: str | None = None,
     ) -> None:
         if tokenizer is None:
             raise PreprocessingError("Tokenizer cannot be None when initializing ChatTemplateFormatter.")
         self._tokenizer = tokenizer
         self._system_prompt = system_prompt
 
-    def format_batch(self, batch: Dict[str, List[Any]]) -> Dict[str, List[str]]:
+    def format_batch(self, batch: dict[str, list[Any]]) -> dict[str, list[str]]:
         """
         Transform a dataset batch into standardized ChatML / chat-templated text strings.
 
@@ -79,19 +80,19 @@ class ChatTemplateFormatter(PromptFormatterBase):
 
     def _format_pair_columns(
         self,
-        user_inputs: List[Any],
-        assistant_responses: List[Any],
-        system_inputs: Optional[List[Any]] = None,
-    ) -> Dict[str, List[str]]:
+        user_inputs: list[Any],
+        assistant_responses: list[Any],
+        system_inputs: list[Any] | None = None,
+    ) -> dict[str, list[str]]:
         """Formats parallel user and assistant column lists into chat messages."""
-        texts: List[str] = []
+        texts: list[str] = []
         batch_size = len(user_inputs)
 
         for idx in range(batch_size):
             user_text = str(user_inputs[idx] or "").strip()
             assistant_text = str(assistant_responses[idx] or "").strip()
 
-            messages: List[Dict[str, str]] = []
+            messages: list[dict[str, str]] = []
 
             # Add system prompt if available
             sys_text = (
@@ -110,15 +111,15 @@ class ChatTemplateFormatter(PromptFormatterBase):
 
         return {"text": texts}
 
-    def _format_messages_column(self, messages_batch: List[Any]) -> Dict[str, List[str]]:
+    def _format_messages_column(self, messages_batch: list[Any]) -> dict[str, list[str]]:
         """Formats a batch of pre-structured message lists."""
-        texts: List[str] = []
+        texts: list[str] = []
 
         for row in messages_batch:
             if not isinstance(row, list):
                 raise PreprocessingError(f"Expected list of messages per row, got {type(row).__name__}")
 
-            normalized_messages: List[Dict[str, str]] = []
+            normalized_messages: list[dict[str, str]] = []
             for item in row:
                 if isinstance(item, dict):
                     # Handle both OpenAI format ({'role': ..., 'content': ...})
@@ -132,7 +133,7 @@ class ChatTemplateFormatter(PromptFormatterBase):
 
         return {"text": texts}
 
-    def _apply_template_or_fallback(self, messages: List[Dict[str, str]]) -> str:
+    def _apply_template_or_fallback(self, messages: list[dict[str, str]]) -> str:
         """Applies tokenizer chat template, falling back to ChatML standard if unavailable."""
         try:
             if hasattr(self._tokenizer, "apply_chat_template") and self._tokenizer.chat_template:
@@ -141,11 +142,11 @@ class ChatTemplateFormatter(PromptFormatterBase):
                     tokenize=False,
                     add_generation_prompt=False,
                 )
-        except Exception:
+        except Exception:  # noqa: BLE001
             pass
 
         # Fallback to standard ChatML format
-        formatted_lines: List[str] = []
+        formatted_lines: list[str] = []
         for msg in messages:
             role = msg.get("role", "user")
             content = msg.get("content", "")

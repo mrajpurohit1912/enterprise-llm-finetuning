@@ -3,8 +3,9 @@ src/infrastructure/huggingface/huggingface_dataset_loader.py
 Hugging Face dataset loader adapter implementing DataLoaderBase.
 """
 
-from typing import Any, Optional
-from datasets import Dataset, DatasetDict, load_dataset
+from typing import Any
+
+from datasets import load_dataset
 
 from src.domain.exceptions import DatasetIngestionError
 from src.domain.interfaces.dataset_loader import DataLoaderBase
@@ -16,8 +17,8 @@ class HuggingFaceDatasetLoader(DataLoaderBase):
     def load_data(
         self,
         dataset_name: str,
-        split: Optional[str] = None,
-        subset_name: Optional[str] = None,
+        split: str | None = None,
+        subset_name: str | None = None,
     ) -> Any:
         """
         Load dataset from Hugging Face Hub or local cache.

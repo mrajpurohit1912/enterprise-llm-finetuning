@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 class MergeModelUseCase:
     """
-    Orchestrates the fusing of low-rank PEFT adapter weights 
+    Orchestrates the fusing of low-rank PEFT adapter weights
     with a pristine full-precision foundation model on CPU RAM.
     """
 
@@ -52,21 +52,11 @@ class MergeModelUseCase:
             ModelMergeError: If loading, merging, or serialization encounters an error.
         """
         try:
-            target_root = (
-                Path(output_dir)
-                if output_dir is not None
-                else Path(self.config.artifact.output_dir)
-            )
+            target_root = Path(output_dir) if output_dir is not None else Path(self.config.artifact.output_dir)
             # 1. Resolve adapter directory (strip -evaluation suffix if present)
-            resolved_adapter_dir = (
-                Path(adapter_dir) if adapter_dir is not None else target_root
-            )
+            resolved_adapter_dir = Path(adapter_dir) if adapter_dir is not None else target_root
             if not (resolved_adapter_dir / "adapter_model.safetensors").exists():
-                fallback = Path(
-                    str(resolved_adapter_dir)
-                    .replace("-evaluation", "")
-                    .replace("_evaluation", "")
-                )
+                fallback = Path(str(resolved_adapter_dir).replace("-evaluation", "").replace("_evaluation", ""))
                 if (fallback / fallback.name / "adapter_model.safetensors").exists():
                     resolved_adapter_dir = fallback / fallback.name
                 elif (fallback / "adapter_model.safetensors").exists():
@@ -102,6 +92,7 @@ class MergeModelUseCase:
                 tokenizer = self.tokenizer_loader.get_tokenizer(str(resolved_adapter_dir))
             else:
                 from transformers import AutoTokenizer
+
                 tokenizer = AutoTokenizer.from_pretrained(str(resolved_adapter_dir))
             tokenizer.save_pretrained(str(export_dir))
 

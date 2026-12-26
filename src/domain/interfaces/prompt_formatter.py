@@ -4,14 +4,14 @@ Port interface for chat template formatting strategies.
 """
 
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List
+from typing import Any
 
 
 class PromptFormatterBase(ABC):
     """Abstract port for dataset batch prompt formatting strategies."""
 
     @abstractmethod
-    def format_batch(self, batch: Dict[str, List[Any]]) -> Dict[str, List[str]]:
+    def format_batch(self, batch: dict[str, list[Any]]) -> dict[str, list[str]]:
         """
         Format a batch of raw records into model-consumable formatted text strings.
 

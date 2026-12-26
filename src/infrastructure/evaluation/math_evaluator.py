@@ -103,9 +103,7 @@ class MathEvaluator(EvaluatorBase):
             if eval_config.allow_percentage_scale_alignment is not None
             else False
         )
-        target_tol = (
-            eval_config.numerical_tolerance if eval_config.numerical_tolerance is not None else 0.05
-        )
+        target_tol = eval_config.numerical_tolerance if eval_config.numerical_tolerance is not None else 0.05
 
         total_generated_tokens = 0
         evaluated_samples: list[EvaluationSample] = []
@@ -171,9 +169,7 @@ class MathEvaluator(EvaluatorBase):
                     batch_duration = time.perf_counter() - (latency_streamer.start_time or time.perf_counter())
 
                     newly_generated_tokens = outputs[:, input_length:]
-                    decoded_predictions = tokenizer.batch_decode(
-                        newly_generated_tokens, skip_special_tokens=True
-                    )
+                    decoded_predictions = tokenizer.batch_decode(newly_generated_tokens, skip_special_tokens=True)
 
                     batch_new_tokens_count = newly_generated_tokens.numel()
                     total_generated_tokens += batch_new_tokens_count
@@ -289,17 +285,13 @@ class MathEvaluator(EvaluatorBase):
         total_eval_samples = len(samples)
 
         mean_em = sum(exact_matches) / total_eval_samples if total_eval_samples else 0.0
-        mean_num_em = (
-            sum(numeric_exact_matches) / total_eval_samples if total_eval_samples else 0.0
-        )
+        mean_num_em = sum(numeric_exact_matches) / total_eval_samples if total_eval_samples else 0.0
         mean_f1 = sum(f1_scores) / total_eval_samples if total_eval_samples else 0.0
         mean_rouge_l = sum(rouge_l_scores) / total_eval_samples if total_eval_samples else 0.0
 
         tol_acc_5pct = within_5pct_count / total_eval_samples if total_eval_samples else 0.0
         tol_acc_1pct = within_1pct_count / total_eval_samples if total_eval_samples else 0.0
-        tol_acc_custom = (
-            within_custom_tol_count / total_eval_samples if total_eval_samples else 0.0
-        )
+        tol_acc_custom = within_custom_tol_count / total_eval_samples if total_eval_samples else 0.0
         sign_acc = sign_match_count / len(relative_errors) if relative_errors else 0.0
         parseable_rate = parseable_count / total_eval_samples if total_eval_samples else 0.0
 
@@ -309,9 +301,7 @@ class MathEvaluator(EvaluatorBase):
         # Quality Gate: prioritize exact match & tolerance accuracy over F1 for math
         passed_quality_gate = True
         if eval_config.min_exact_match_threshold is not None:
-            passed_quality_gate = passed_quality_gate and (
-                mean_em >= eval_config.min_exact_match_threshold
-            )
+            passed_quality_gate = passed_quality_gate and (mean_em >= eval_config.min_exact_match_threshold)
         if eval_config.min_tolerance_accuracy_threshold is not None:
             passed_quality_gate = passed_quality_gate and (
                 tol_acc_custom >= eval_config.min_tolerance_accuracy_threshold
@@ -323,21 +313,13 @@ class MathEvaluator(EvaluatorBase):
         ):
             passed_quality_gate = mean_f1 >= eval_config.min_f1_threshold
 
-        avg_latency = (
-            sum(sample_latencies_ms) / len(sample_latencies_ms)
-            if sample_latencies_ms
-            else 0.0
-        )
+        avg_latency = sum(sample_latencies_ms) / len(sample_latencies_ms) if sample_latencies_ms else 0.0
         throughput = total_generated_tokens / total_elapsed if total_elapsed > 0 else 0.0
 
         p50_ttft = statistics.median(ttft_measurements_ms) if ttft_measurements_ms else None
-        p95_ttft = (
-            self._percentile(ttft_measurements_ms, 95) if ttft_measurements_ms else None
-        )
+        p95_ttft = self._percentile(ttft_measurements_ms, 95) if ttft_measurements_ms else None
         p50_tpot = statistics.median(tpot_measurements_ms) if tpot_measurements_ms else None
-        p95_tpot = (
-            self._percentile(tpot_measurements_ms, 95) if tpot_measurements_ms else None
-        )
+        p95_tpot = self._percentile(tpot_measurements_ms, 95) if tpot_measurements_ms else None
 
         peak_vram_mb: float | None = None
         if torch.cuda.is_available() and device.type == "cuda":
@@ -410,9 +392,7 @@ class MathEvaluator(EvaluatorBase):
         if hasattr(tokenizer, "apply_chat_template") and getattr(tokenizer, "chat_template", None):
             try:
                 messages = [{"role": "user", "content": prompt}]
-                return tokenizer.apply_chat_template(
-                    messages, tokenize=False, add_generation_prompt=True
-                )
+                return tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
             except Exception:  # noqa: BLE001
                 logger.debug("Chat template formatting unavailable; falling back to raw prompt.")
                 return prompt

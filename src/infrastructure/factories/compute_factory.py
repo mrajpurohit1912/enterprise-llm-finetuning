@@ -5,7 +5,7 @@ Factory for instantiating concrete IComputeProvider adapters dynamically.
 
 import logging
 from pathlib import Path
-from typing import Dict, Optional, Type
+from typing import ClassVar
 
 from src.domain.exceptions import ConfigurationError
 from src.domain.interfaces.compute_provider import IComputeProvider
@@ -20,7 +20,7 @@ class ComputeProviderFactory:
     Follows Open/Closed Principle (OCP) for pluggable cloud GPU backends.
     """
 
-    _registry: Dict[str, Type[IComputeProvider]] = {
+    _registry: ClassVar[dict[str, type[IComputeProvider]]] = {
         "kaggle": KaggleComputeProvider,
         "kaggle_dual_t4": KaggleComputeProvider,
     }
@@ -29,7 +29,7 @@ class ComputeProviderFactory:
     def register_provider(
         cls,
         provider_name: str,
-        provider_cls: Type[IComputeProvider],
+        provider_cls: type[IComputeProvider],
     ) -> None:
         """Dynamically register a new compute provider backend."""
         cls._registry[provider_name.lower()] = provider_cls
@@ -38,7 +38,7 @@ class ComputeProviderFactory:
     def get_provider(
         cls,
         provider_type: str = "kaggle",
-        workspace_dir: Optional[Path] = None,
+        workspace_dir: Path | None = None,
     ) -> IComputeProvider:
         """
         Instantiate and return the appropriate IComputeProvider adapter.

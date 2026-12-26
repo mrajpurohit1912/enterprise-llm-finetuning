@@ -3,6 +3,7 @@ tests/unit/test_inference_engine.py
 Unit tests verifying InferenceEngineFactory and VLLMInferenceEngine with mocked vLLM backend.
 """
 
+import importlib.util
 import unittest
 from collections.abc import AsyncIterator
 from typing import Any
@@ -17,7 +18,12 @@ from src.domain.schemas.inference_schema import (
 )
 from src.infrastructure.factories.inference_factory import InferenceEngineFactory
 from src.infrastructure.inference.transformers_engine import TransformersInferenceEngine
-from src.infrastructure.inference.vllm_engine import VLLMInferenceEngine
+
+_HAS_VLLM = importlib.util.find_spec("vllm") is not None
+if _HAS_VLLM:
+    from src.infrastructure.inference.vllm_engine import VLLMInferenceEngine
+else:
+    VLLMInferenceEngine = None  # type: ignore[assignment,misc]
 
 
 class DummyEngine(IInferenceEngine):
@@ -28,9 +34,7 @@ class DummyEngine(IInferenceEngine):
     async def generate(self, request: ChatCompletionRequest) -> Any:
         return None
 
-    async def stream_generate(
-        self, request: ChatCompletionRequest
-    ) -> AsyncIterator[ChatCompletionChunk]:
+    async def stream_generate(self, request: ChatCompletionRequest) -> AsyncIterator[ChatCompletionChunk]:
         yield  # type: ignore
 
 
@@ -50,9 +54,7 @@ class TestInferenceEngineFactory(unittest.TestCase):
 
     @patch("src.infrastructure.inference.transformers_engine.AutoModelForCausalLM.from_pretrained")
     @patch("src.infrastructure.inference.transformers_engine.AutoTokenizer.from_pretrained")
-    def test_factory_resolves_transformers(
-        self, mock_tok: MagicMock, mock_model: MagicMock
-    ) -> None:
+    def test_factory_resolves_transformers(self, mock_tok: MagicMock, mock_model: MagicMock) -> None:
         mock_model.return_value = MagicMock()
         mock_tok.return_value = MagicMock()
         engine = InferenceEngineFactory.get_engine("transformers", model_path="mock/model")
@@ -60,6 +62,7 @@ class TestInferenceEngineFactory(unittest.TestCase):
         self.assertEqual(engine.engine_name, "transformers")
 
 
+@unittest.skipUnless(_HAS_VLLM, "optional vllm serving extra not installed")
 class TestVLLMInferenceEngine(unittest.IsolatedAsyncioTestCase):
     """Unit tests for VLLMInferenceEngine using isolated async and mocks."""
 
@@ -114,6 +117,7 @@ class TestVLLMInferenceEngine(unittest.IsolatedAsyncioTestCase):
 
     async def test_generate_empty_output_raises_error(self) -> None:
         """Verify ModelInferenceError is raised when engine produces no output."""
+
         async def mock_empty_generate(*args: Any, **kwargs: Any) -> AsyncIterator[Any]:
             if False:
                 yield None
@@ -212,4 +216,3 @@ class TestTransformersInferenceEngine(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

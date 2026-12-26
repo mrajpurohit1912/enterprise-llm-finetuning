@@ -4,7 +4,6 @@ Unit tests for ChatTemplateFormatter and prompt transformation logic.
 """
 
 import unittest
-from unittest.mock import MagicMock
 
 from src.domain.exceptions import PreprocessingError
 from src.infrastructure.huggingface.chat_template_formatter import ChatTemplateFormatter

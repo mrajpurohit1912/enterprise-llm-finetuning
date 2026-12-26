@@ -4,6 +4,7 @@ Unit tests for FinancialNumericalParser.
 """
 
 import unittest
+
 from src.infrastructure.evaluation.numerical_parser import FinancialNumericalParser
 
 
@@ -80,9 +81,7 @@ class TestFinancialNumericalParser(unittest.TestCase):
             90.0,
         )
         self.assertFalse(
-            FinancialNumericalParser.is_within_tolerance(
-                1800.0, 18.0, tolerance=0.05, allow_scale_alignment=False
-            )
+            FinancialNumericalParser.is_within_tolerance(1800.0, 18.0, tolerance=0.05, allow_scale_alignment=False)
         )
 
     def test_fractions_and_exact_match_helper(self) -> None:

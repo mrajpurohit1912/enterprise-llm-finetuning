@@ -3,7 +3,6 @@ src/infrastructure/factories/trainer_factory.py
 Factory for instantiating TrainerBase concrete adapters based on trainer_type.
 """
 
-from typing import Union
 from src.domain.exceptions import TrainerError
 from src.domain.interfaces.trainer import TrainerBase
 from src.infrastructure.trainer.huggingface_trainer import HuggingFaceTrainer
@@ -40,6 +39,5 @@ class TrainerFactory:
             )
         else:
             raise TrainerError(
-                f"Unsupported trainer type '{trainer_type}'. "
-                "Supported: ['huggingface_sft', 'huggingface']."
+                f"Unsupported trainer type '{trainer_type}'. Supported: ['huggingface_sft', 'huggingface']."
             )

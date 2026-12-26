@@ -40,9 +40,7 @@ class TestInferenceSchema(unittest.TestCase):
 
     def test_chat_completion_request_defaults(self) -> None:
         """ChatCompletionRequest provides production-ready defaults."""
-        req = ChatCompletionRequest(
-            messages=[ChatMessage(role="user", content="What is EBITDA?")]
-        )
+        req = ChatCompletionRequest(messages=[ChatMessage(role="user", content="What is EBITDA?")])
         self.assertEqual(req.model, "meta-llama/Llama-3.2-3B-Instruct")
         self.assertEqual(len(req.messages), 1)
         self.assertEqual(req.temperature, 0.7)

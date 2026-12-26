@@ -4,7 +4,7 @@ Factory preparing and wiring active monitoring callbacks based on MonitoringConf
 """
 
 import logging
-from typing import Any, List, Optional
+
 from transformers import TrainerCallback
 
 from src.domain.schemas.config_schema import MonitoringConfig
@@ -20,10 +20,10 @@ class MonitoringCallbackFactory:
 
     @staticmethod
     def create_callbacks(
-        monitoring_config: Optional[MonitoringConfig] = None,
-        experiment_name: Optional[str] = None,
-        hyperparameters: Optional[dict] = None,
-    ) -> List[TrainerCallback]:
+        monitoring_config: MonitoringConfig | None = None,
+        experiment_name: str | None = None,
+        hyperparameters: dict | None = None,
+    ) -> list[TrainerCallback]:
         """
         Instantiate active TrainerCallback instances and start telemetry daemons.
 
@@ -35,7 +35,7 @@ class MonitoringCallbackFactory:
         Returns:
             List[TrainerCallback]: Assembled list of callbacks for the trainer.
         """
-        callbacks: List[TrainerCallback] = []
+        callbacks: list[TrainerCallback] = []
 
         if monitoring_config is None or monitoring_config.telemetry is None:
             return callbacks

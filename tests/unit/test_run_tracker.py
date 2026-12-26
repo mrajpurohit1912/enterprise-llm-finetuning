@@ -156,11 +156,9 @@ class TestFileSystemRunTracker(unittest.TestCase):
 
     @patch(
         "src.infrastructure.tracking.filesystem_run_tracker.collect_environment_metadata",
-        side_effect=lambda: _mock_env(),
+        side_effect=_mock_env,
     )
-    def test_identical_configs_create_unique_runs_with_same_fingerprint(
-        self, _mock_collect: MagicMock
-    ) -> None:
+    def test_identical_configs_create_unique_runs_with_same_fingerprint(self, _mock_collect: MagicMock) -> None:
         run_id_1, run_dir_1 = self.tracker.initialize_run(self.config)
         run_id_2, run_dir_2 = self.tracker.initialize_run(self.config)
 
@@ -176,11 +174,9 @@ class TestFileSystemRunTracker(unittest.TestCase):
 
     @patch(
         "src.infrastructure.tracking.filesystem_run_tracker.collect_environment_metadata",
-        side_effect=lambda: _mock_env(),
+        side_effect=_mock_env,
     )
-    def test_initialize_run_creates_artifacts_latest_and_index(
-        self, _mock_collect: MagicMock
-    ) -> None:
+    def test_initialize_run_creates_artifacts_latest_and_index(self, _mock_collect: MagicMock) -> None:
         run_id, run_dir = self.tracker.initialize_run(
             self.config,
             trigger_mode="eval_only",
@@ -196,9 +192,7 @@ class TestFileSystemRunTracker(unittest.TestCase):
         self.assertEqual(state.state, PipelineRunState.CREATED)
         self.assertIsNone(state.current_stage)
         self.assertEqual(len(state.stages), len(PipelineStage))
-        self.assertTrue(
-            all(rec.status == StageStatus.PENDING for rec in state.stages.values())
-        )
+        self.assertTrue(all(rec.status == StageStatus.PENDING for rec in state.stages.values()))
 
         manifest = self.tracker.get_manifest(run_id)
         assert manifest is not None
@@ -210,9 +204,7 @@ class TestFileSystemRunTracker(unittest.TestCase):
         self.assertTrue(latest_link.is_symlink())
         self.assertEqual(latest_link.resolve(), run_dir.resolve())
 
-        index_lines = (
-            (self.exp_dir / "runs_index.jsonl").read_text(encoding="utf-8").splitlines()
-        )
+        index_lines = (self.exp_dir / "runs_index.jsonl").read_text(encoding="utf-8").splitlines()
         self.assertEqual(len(index_lines), 1)
         entry = json.loads(index_lines[0])
         self.assertEqual(entry["run_id"], run_id)
@@ -220,36 +212,26 @@ class TestFileSystemRunTracker(unittest.TestCase):
 
     @patch(
         "src.infrastructure.tracking.filesystem_run_tracker.collect_environment_metadata",
-        side_effect=lambda: _mock_env(),
+        side_effect=_mock_env,
     )
-    def test_full_stage_lifecycle_and_complete_run(
-        self, _mock_collect: MagicMock
-    ) -> None:
+    def test_full_stage_lifecycle_and_complete_run(self, _mock_collect: MagicMock) -> None:
         run_id, run_dir = self.tracker.initialize_run(self.config)
         self.tracker.start_run(run_id)
 
-        s1 = self.tracker.start_stage(
-            run_id, PipelineStage.TRAINING, details={"max_steps": 100}
-        )
+        s1 = self.tracker.start_stage(run_id, PipelineStage.TRAINING, details={"max_steps": 100})
         self.assertEqual(s1.state, PipelineRunState.RUNNING)
         self.assertEqual(s1.current_stage, PipelineStage.TRAINING)
         self.assertEqual(s1.stages[PipelineStage.TRAINING].status, StageStatus.RUNNING)
 
-        s2 = self.tracker.complete_stage(
-            run_id, PipelineStage.TRAINING, details={"train_loss": 0.42}
-        )
+        s2 = self.tracker.complete_stage(run_id, PipelineStage.TRAINING, details={"train_loss": 0.42})
         training_rec = s2.stages[PipelineStage.TRAINING]
         self.assertEqual(training_rec.status, StageStatus.COMPLETED)
         self.assertIsNotNone(training_rec.duration_seconds)
         self.assertEqual(training_rec.details["max_steps"], 100)
         self.assertEqual(training_rec.details["train_loss"], 0.42)
 
-        s3 = self.tracker.skip_stage(
-            run_id, PipelineStage.MODEL_REGISTRY, reason="auto_register=False"
-        )
-        self.assertEqual(
-            s3.stages[PipelineStage.MODEL_REGISTRY].status, StageStatus.SKIPPED
-        )
+        s3 = self.tracker.skip_stage(run_id, PipelineStage.MODEL_REGISTRY, reason="auto_register=False")
+        self.assertEqual(s3.stages[PipelineStage.MODEL_REGISTRY].status, StageStatus.SKIPPED)
         self.assertEqual(
             s3.stages[PipelineStage.MODEL_REGISTRY].details["skip_reason"],
             "auto_register=False",
@@ -276,39 +258,25 @@ class TestFileSystemRunTracker(unittest.TestCase):
         self.assertEqual(manifest.train_loss, 0.42)
         self.assertTrue(manifest.passed_quality_gate)
         self.assertIn("adapter_model.safetensors", manifest.artifact_checksums)
-        self.assertFalse(
-            any("checkpoint-" in k for k in manifest.artifact_checksums)
-        )
+        self.assertFalse(any("checkpoint-" in k for k in manifest.artifact_checksums))
 
-        index_lines = (
-            (self.exp_dir / "runs_index.jsonl").read_text(encoding="utf-8").splitlines()
-        )
+        index_lines = (self.exp_dir / "runs_index.jsonl").read_text(encoding="utf-8").splitlines()
         self.assertEqual(len(index_lines), 2)
         self.assertEqual(json.loads(index_lines[-1])["state"], "SUCCEEDED")
 
     @patch(
         "src.infrastructure.tracking.filesystem_run_tracker.collect_environment_metadata",
-        side_effect=lambda: _mock_env(),
+        side_effect=_mock_env,
     )
-    def test_fail_stage_and_fail_run_capture_error_details(
-        self, _mock_collect: MagicMock
-    ) -> None:
+    def test_fail_stage_and_fail_run_capture_error_details(self, _mock_collect: MagicMock) -> None:
         run_id, _ = self.tracker.initialize_run(self.config)
         self.tracker.start_stage(run_id, PipelineStage.MODEL_LOAD)
 
-        stage_state = self.tracker.fail_stage(
-            run_id, PipelineStage.MODEL_LOAD, RuntimeError("CUDA OOM")
-        )
-        self.assertEqual(
-            stage_state.stages[PipelineStage.MODEL_LOAD].status, StageStatus.FAILED
-        )
-        self.assertEqual(
-            stage_state.stages[PipelineStage.MODEL_LOAD].error_message, "CUDA OOM"
-        )
+        stage_state = self.tracker.fail_stage(run_id, PipelineStage.MODEL_LOAD, RuntimeError("CUDA OOM"))
+        self.assertEqual(stage_state.stages[PipelineStage.MODEL_LOAD].status, StageStatus.FAILED)
+        self.assertEqual(stage_state.stages[PipelineStage.MODEL_LOAD].error_message, "CUDA OOM")
 
-        failed = self.tracker.fail_run(
-            run_id, RuntimeError("CUDA OOM"), failed_stage=PipelineStage.MODEL_LOAD
-        )
+        failed = self.tracker.fail_run(run_id, RuntimeError("CUDA OOM"), failed_stage=PipelineStage.MODEL_LOAD)
         self.assertEqual(failed.state, PipelineRunState.FAILED)
         self.assertEqual(failed.error_type, "RuntimeError")
         self.assertEqual(failed.error_message, "CUDA OOM")
@@ -319,11 +287,9 @@ class TestFileSystemRunTracker(unittest.TestCase):
 
     @patch(
         "src.infrastructure.tracking.filesystem_run_tracker.collect_environment_metadata",
-        side_effect=lambda: _mock_env(),
+        side_effect=_mock_env,
     )
-    def test_cross_process_lookup_and_path_traversal_guard(
-        self, _mock_collect: MagicMock
-    ) -> None:
+    def test_cross_process_lookup_and_path_traversal_guard(self, _mock_collect: MagicMock) -> None:
         run_id, _ = self.tracker.initialize_run(self.config)
 
         fresh_tracker = FileSystemRunTracker(
@@ -340,11 +306,9 @@ class TestFileSystemRunTracker(unittest.TestCase):
 
     @patch(
         "src.infrastructure.tracking.filesystem_run_tracker.collect_environment_metadata",
-        side_effect=lambda: _mock_env(),
+        side_effect=_mock_env,
     )
-    def test_update_manifest_rejects_unknown_fields(
-        self, _mock_collect: MagicMock
-    ) -> None:
+    def test_update_manifest_rejects_unknown_fields(self, _mock_collect: MagicMock) -> None:
         run_id, _ = self.tracker.initialize_run(self.config)
         with self.assertRaises(RunTrackingError):
             self.tracker.update_manifest(run_id, nonexistent_field="bad")
@@ -354,12 +318,8 @@ class TestRunTrackerFactory(unittest.TestCase):
     """Unit tests for RunTrackerFactory registration and resolution."""
 
     def test_get_tracker_defaults_and_aliases(self) -> None:
-        self.assertIsInstance(
-            RunTrackerFactory.get_tracker("filesystem"), FileSystemRunTracker
-        )
-        self.assertIsInstance(
-            RunTrackerFactory.get_tracker("local"), FileSystemRunTracker
-        )
+        self.assertIsInstance(RunTrackerFactory.get_tracker("filesystem"), FileSystemRunTracker)
+        self.assertIsInstance(RunTrackerFactory.get_tracker("local"), FileSystemRunTracker)
 
     def test_get_tracker_unknown_type_raises_configuration_error(self) -> None:
         with self.assertRaises(ConfigurationError):
@@ -402,9 +362,7 @@ class TestRunTrackerFactory(unittest.TestCase):
 
         RunTrackerFactory.register_tracker("dummy_test", DummyTracker)
         try:
-            self.assertIsInstance(
-                RunTrackerFactory.get_tracker("dummy_test"), DummyTracker
-            )
+            self.assertIsInstance(RunTrackerFactory.get_tracker("dummy_test"), DummyTracker)
         finally:
             RunTrackerFactory._registry.pop("dummy_test", None)
 

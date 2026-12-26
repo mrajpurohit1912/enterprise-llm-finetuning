@@ -127,8 +127,7 @@ class AnswerExtractor:
         normalized_strategy = (strategy or "auto").strip().lower()
         if normalized_strategy not in _VALID_STRATEGIES:
             raise ConfigurationError(
-                f"Unsupported answer_format '{strategy}'. "
-                f"Valid strategies: {sorted(_VALID_STRATEGIES)}"
+                f"Unsupported answer_format '{strategy}'. Valid strategies: {sorted(_VALID_STRATEGIES)}"
             )
 
         # Custom regex always takes highest priority when provided

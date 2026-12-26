@@ -11,7 +11,6 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Optional
 
 from src.domain.exceptions import RemoteComputeError
 
@@ -23,8 +22,8 @@ class KaggleApiClient:
 
     def __init__(
         self,
-        username: Optional[str] = None,
-        key: Optional[str] = None,
+        username: str | None = None,
+        key: str | None = None,
     ) -> None:
         self._username = username or os.getenv("KAGGLE_USERNAME")
         self._key = key or os.getenv("KAGGLE_KEY")
@@ -42,17 +41,17 @@ class KaggleApiClient:
             kaggle_json = Path.home() / ".kaggle" / "kaggle.json"
             if kaggle_json.exists():
                 try:
-                    with open(kaggle_json, "r", encoding="utf-8") as f:
+                    with open(kaggle_json, encoding="utf-8") as f:
                         data = json.load(f)
                     if not self._username and "username" in data:
                         self._username = data["username"]
                     if not self._key and "key" in data:
                         self._key = data["key"]
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001
                     logger.warning("Failed to parse ~/.kaggle/kaggle.json: %s", exc)
 
     @property
-    def username(self) -> Optional[str]:
+    def username(self) -> str | None:
         return self._username
 
     def _get_base_cmd(self) -> list[str]:
@@ -76,7 +75,7 @@ class KaggleApiClient:
         if not meta_file.exists():
             raise RemoteComputeError(f"kernel-metadata.json not found in {kernel_dir}")
 
-        with open(meta_file, "r", encoding="utf-8") as f:
+        with open(meta_file, encoding="utf-8") as f:
             meta = json.load(f)
             kernel_id = meta.get("id")
 
@@ -84,7 +83,7 @@ class KaggleApiClient:
             raise RemoteComputeError("Missing 'id' in kernel-metadata.json")
 
         logger.info("Pushing kernel package '%s' to Kaggle Cloud...", kernel_id)
-        cmd = self._get_base_cmd() + ["kernels", "push", "-p", str(kernel_dir)]
+        cmd = [*self._get_base_cmd(), "kernels", "push", "-p", str(kernel_dir)]
 
         try:
             result = subprocess.run(cmd, capture_output=True, text=True, check=False)
@@ -112,11 +111,11 @@ class KaggleApiClient:
         Queries status of remote Kaggle kernel.
         Returns: 'queued', 'running', 'complete', 'error', or 'unknown'.
         """
-        cmd = self._get_base_cmd() + ["kernels", "status", kernel_id]
+        cmd = [*self._get_base_cmd(), "kernels", "status", kernel_id]
 
         try:
             result = subprocess.run(cmd, capture_output=True, text=True, check=False)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             logger.warning("Failed to invoke kaggle status for '%s': %s", kernel_id, exc)
             return "unknown"
 
@@ -144,7 +143,8 @@ class KaggleApiClient:
     def download_output(self, kernel_id: str, destination_dir: Path) -> Path:
         """Downloads remote kernel outputs into destination_dir."""
         destination_dir.mkdir(parents=True, exist_ok=True)
-        cmd = self._get_base_cmd() + [
+        cmd = [
+            *self._get_base_cmd(),
             "kernels",
             "output",
             kernel_id,

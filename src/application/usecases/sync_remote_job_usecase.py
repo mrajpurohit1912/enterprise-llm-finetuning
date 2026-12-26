@@ -5,9 +5,8 @@ Use case for polling remote compute execution status and downloading artifacts u
 
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Optional
 
 from src.domain.exceptions import RemoteComputeError
 from src.domain.interfaces.compute_provider import IComputeProvider
@@ -24,8 +23,8 @@ class SyncRemoteJobUseCase:
     def __init__(
         self,
         compute_provider: IComputeProvider,
-        receipts_dir: Optional[Path] = None,
-        outputs_dir: Optional[Path] = None,
+        receipts_dir: Path | None = None,
+        outputs_dir: Path | None = None,
     ) -> None:
         if compute_provider is None:
             raise RemoteComputeError("IComputeProvider implementation cannot be None.")
@@ -35,8 +34,8 @@ class SyncRemoteJobUseCase:
 
     def execute(
         self,
-        remote_job_id: Optional[str] = None,
-        experiment_name: Optional[str] = None,
+        remote_job_id: str | None = None,
+        experiment_name: str | None = None,
         auto_download: bool = True,
     ) -> RemoteJobResult:
         """
@@ -62,11 +61,11 @@ class SyncRemoteJobUseCase:
 
             if receipt_file and receipt_file.exists():
                 try:
-                    with open(receipt_file, "r", encoding="utf-8") as f:
+                    with open(receipt_file, encoding="utf-8") as f:
                         data = json.load(f)
                     remote_job_id = data.get("remote_job_id")
                     job_id = data.get("job_id", job_id)
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001
                     logger.warning("Could not read receipt from %s: %s", receipt_file, exc)
 
         if not remote_job_id:
@@ -81,7 +80,7 @@ class SyncRemoteJobUseCase:
         logger.info("Current remote status for '%s': %s", remote_job_id, status.value)
 
         # 3. Pull outputs if job has completed successfully
-        artifact_path: Optional[Path] = None
+        artifact_path: Path | None = None
         if status == RemoteJobStatus.COMPLETED and auto_download:
             dest_folder_name = job_id if job_id != "unknown" else remote_job_id.split("/")[-1]
             dest_dir = self._outputs_dir / dest_folder_name
@@ -92,16 +91,16 @@ class SyncRemoteJobUseCase:
         # 4. Update receipt file with latest status
         if receipt_file and receipt_file.exists():
             try:
-                with open(receipt_file, "r", encoding="utf-8") as f:
+                with open(receipt_file, encoding="utf-8") as f:
                     data = json.load(f)
                 data["status"] = status.value
-                data["last_synced_at"] = datetime.now(timezone.utc).isoformat()
+                data["last_synced_at"] = datetime.now(UTC).isoformat()
                 if artifact_path:
                     data["artifact_path"] = str(artifact_path.resolve())
 
                 with open(receipt_file, "w", encoding="utf-8") as f:
                     json.dump(data, f, indent=2)
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 logger.warning("Failed to update receipt %s: %s", receipt_file, exc)
 
         return RemoteJobResult(

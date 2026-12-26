@@ -4,7 +4,7 @@ Factory for instantiating concrete EvaluatorBase adapters dynamically.
 """
 
 import logging
-from typing import Dict, Optional, Type
+from typing import ClassVar
 
 from src.domain.exceptions import ConfigurationError
 from src.domain.interfaces.evaluator import EvaluatorBase
@@ -21,7 +21,7 @@ class EvaluatorFactory:
     Follows Open/Closed Principle (OCP) and supports enterprise auto-detection.
     """
 
-    _registry: Dict[str, Type[EvaluatorBase]] = {
+    _registry: ClassVar[dict[str, type[EvaluatorBase]]] = {
         "deterministic": DeterministicEvaluator,
         "exact_match": DeterministicEvaluator,
         "f1_rouge": DeterministicEvaluator,
@@ -36,7 +36,7 @@ class EvaluatorFactory:
     }
 
     @classmethod
-    def register_evaluator(cls, evaluator_type: str, evaluator_cls: Type[EvaluatorBase]) -> None:
+    def register_evaluator(cls, evaluator_type: str, evaluator_cls: type[EvaluatorBase]) -> None:
         """Dynamically register a new custom evaluation engine."""
         cls._registry[evaluator_type.lower()] = evaluator_cls
 
@@ -44,7 +44,7 @@ class EvaluatorFactory:
     def get_evaluator(
         cls,
         evaluator_type: str = "deterministic",
-        dataset_name: Optional[str] = None,
+        dataset_name: str | None = None,
     ) -> EvaluatorBase:
         """
         Instantiate and return the appropriate EvaluatorBase adapter.
@@ -65,10 +65,14 @@ class EvaluatorFactory:
         if key == "auto":
             d_name = (dataset_name or "").lower()
             if any(term in d_name for term in ["finqa", "finance", "financial", "sec", "accounting"]):
-                logger.info("Auto-detected financial domain from dataset '%s' -> using FinancialEvaluator", dataset_name)
+                logger.info(
+                    "Auto-detected financial domain from dataset '%s' -> using FinancialEvaluator", dataset_name
+                )
                 return FinancialEvaluator()
             if any(term in d_name for term in ["gsm8k", "math", "svamp", "asdiv", "aqua", "arithmetic"]):
-                logger.info("Auto-detected math reasoning domain from dataset '%s' -> using MathEvaluator", dataset_name)
+                logger.info(
+                    "Auto-detected math reasoning domain from dataset '%s' -> using MathEvaluator", dataset_name
+                )
                 return MathEvaluator()
             logger.info("Auto-detection defaulted to DeterministicEvaluator for dataset '%s'", dataset_name)
             return DeterministicEvaluator()

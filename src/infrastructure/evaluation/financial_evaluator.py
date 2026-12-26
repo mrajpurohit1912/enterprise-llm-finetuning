@@ -9,7 +9,7 @@ import logging
 import statistics
 import string
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import torch
 from tqdm import tqdm
@@ -39,8 +39,8 @@ class FinancialEvaluator(EvaluatorBase):
 
     def __init__(
         self,
-        sample_extractor: Optional[ISampleExtractor] = None,
-        parser: Optional[FinancialNumericalParser] = None,
+        sample_extractor: ISampleExtractor | None = None,
+        parser: FinancialNumericalParser | None = None,
     ) -> None:
         """
         Initialize FinancialEvaluator via Dependency Injection.
@@ -106,12 +106,12 @@ class FinancialEvaluator(EvaluatorBase):
 
         batch_size = max(1, eval_config.batch_size)
         total_generated_tokens = 0
-        evaluated_samples: List[EvaluationSample] = []
+        evaluated_samples: list[EvaluationSample] = []
 
         # NLP metrics
-        exact_matches: List[float] = []
-        f1_scores: List[float] = []
-        rouge_l_scores: List[float] = []
+        exact_matches: list[float] = []
+        f1_scores: list[float] = []
+        rouge_l_scores: list[float] = []
 
         # Quantitative Metrics Tracking
         parseable_count = 0
@@ -119,7 +119,7 @@ class FinancialEvaluator(EvaluatorBase):
         within_1pct_count = 0
         within_custom_tol_count = 0
         sign_match_count = 0
-        relative_errors: List[float] = []
+        relative_errors: list[float] = []
 
         # Error distribution buckets
         bucket_under_1pct = 0
@@ -128,9 +128,9 @@ class FinancialEvaluator(EvaluatorBase):
         bucket_over_20pct = 0
         bucket_unparseable = 0
 
-        sample_latencies_ms: List[float] = []
-        tpot_measurements_ms: List[float] = []
-        ttft_measurements_ms: List[float] = []
+        sample_latencies_ms: list[float] = []
+        tpot_measurements_ms: list[float] = []
+        ttft_measurements_ms: list[float] = []
 
         eval_start_time = time.perf_counter()
         target_tol = eval_config.numerical_tolerance if eval_config.numerical_tolerance is not None else 0.05
@@ -170,9 +170,7 @@ class FinancialEvaluator(EvaluatorBase):
 
                     # Decode newly generated tokens
                     newly_generated_tokens = outputs[:, input_length:]
-                    decoded_predictions = tokenizer.batch_decode(
-                        newly_generated_tokens, skip_special_tokens=True
-                    )
+                    decoded_predictions = tokenizer.batch_decode(newly_generated_tokens, skip_special_tokens=True)
 
                     batch_new_tokens_count = newly_generated_tokens.numel()
                     total_generated_tokens += batch_new_tokens_count
@@ -224,8 +222,8 @@ class FinancialEvaluator(EvaluatorBase):
                             else True
                         )
 
-                        rel_err: Optional[float] = None
-                        within_tol: Optional[bool] = None
+                        rel_err: float | None = None
+                        within_tol: bool | None = None
 
                         if pred_num is not None:
                             parseable_count += 1
@@ -314,34 +312,22 @@ class FinancialEvaluator(EvaluatorBase):
             passed_quality_gate = mean_f1 >= eval_config.min_f1_threshold
 
         if eval_config.min_exact_match_threshold is not None:
-            passed_quality_gate = passed_quality_gate and (
-                mean_em >= eval_config.min_exact_match_threshold
-            )
+            passed_quality_gate = passed_quality_gate and (mean_em >= eval_config.min_exact_match_threshold)
 
         # Latency and Telemetry
-        avg_latency = (
-            sum(sample_latencies_ms) / len(sample_latencies_ms)
-            if sample_latencies_ms
-            else 0.0
-        )
-        throughput = (
-            total_generated_tokens / total_elapsed if total_elapsed > 0 else 0.0
-        )
+        avg_latency = sum(sample_latencies_ms) / len(sample_latencies_ms) if sample_latencies_ms else 0.0
+        throughput = total_generated_tokens / total_elapsed if total_elapsed > 0 else 0.0
 
         p50_ttft = statistics.median(ttft_measurements_ms) if ttft_measurements_ms else None
-        p95_ttft = (
-            self._percentile(ttft_measurements_ms, 95) if ttft_measurements_ms else None
-        )
+        p95_ttft = self._percentile(ttft_measurements_ms, 95) if ttft_measurements_ms else None
         p50_tpot = statistics.median(tpot_measurements_ms) if tpot_measurements_ms else None
-        p95_tpot = (
-            self._percentile(tpot_measurements_ms, 95) if tpot_measurements_ms else None
-        )
+        p95_tpot = self._percentile(tpot_measurements_ms, 95) if tpot_measurements_ms else None
 
-        peak_vram_mb: Optional[float] = None
+        peak_vram_mb: float | None = None
         if torch.cuda.is_available() and device.type == "cuda":
             peak_vram_mb = torch.cuda.max_memory_allocated(device) / (1024 * 1024)
 
-        custom_metrics: Dict[str, float] = {
+        custom_metrics: dict[str, float] = {
             "error_bucket_under_1pct": float(bucket_under_1pct),
             "error_bucket_1_to_5pct": float(bucket_1_to_5pct),
             "error_bucket_5_to_20pct": float(bucket_5_to_20pct),
@@ -385,7 +371,7 @@ class FinancialEvaluator(EvaluatorBase):
     # --------------------------------------------------------------------------
 
     @staticmethod
-    def _percentile(data: List[float], p: float) -> float:
+    def _percentile(data: list[float], p: float) -> float:
         if not data:
             return 0.0
         sorted_data = sorted(data)
@@ -402,11 +388,9 @@ class FinancialEvaluator(EvaluatorBase):
         if hasattr(tokenizer, "apply_chat_template") and getattr(tokenizer, "chat_template", None):
             try:
                 messages = [{"role": "user", "content": prompt}]
-                return tokenizer.apply_chat_template(
-                    messages, tokenize=False, add_generation_prompt=True
-                )
-            except Exception:
-                pass
+                return tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+            except Exception:  # noqa: BLE001
+                logger.debug("Chat template formatting unavailable; falling back to raw prompt.")
         return prompt
 
     @staticmethod

@@ -6,9 +6,8 @@ with automatic secret masking and ML execution context injection.
 """
 
 import logging
-import os
 import sys
-from typing import Any, Dict
+from typing import Any
 
 import structlog
 
@@ -31,9 +30,7 @@ SENSITIVE_KEY_SUBSTRINGS = {
 }
 
 
-def secret_masker_processor(
-    logger: Any, method_name: str, event_dict: Dict[str, Any]
-) -> Dict[str, Any]:
+def secret_masker_processor(logger: Any, method_name: str, event_dict: dict[str, Any]) -> dict[str, Any]:
     """
     Masks sensitive values (tokens, credentials, API keys) to prevent accidental
     leakage in stdout, disk logs, or log collectors.
@@ -45,9 +42,7 @@ def secret_masker_processor(
     return event_dict
 
 
-def inject_context_processor(
-    logger: Any, method_name: str, event_dict: Dict[str, Any]
-) -> Dict[str, Any]:
+def inject_context_processor(logger: Any, method_name: str, event_dict: dict[str, Any]) -> dict[str, Any]:
     """
     Injects thread-safe and async-safe context variables (e.g. experiment_name,
     model_id, dataset_name, step) into every emitted log event.
@@ -62,7 +57,7 @@ def inject_context_processor(
 def setup_logging(env: str = "development", log_level: str = "INFO") -> None:
     """
     Configures Python standard logging and structlog to unify log formatting.
-    
+
     Args:
         env: Environment name ('development' for colorized console output, 'production' for structured JSON).
         log_level: Minimum logging level ('DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL').
@@ -112,8 +107,8 @@ def setup_logging(env: str = "development", log_level: str = "INFO") -> None:
 
     # Configure structlog to route through standard logging
     structlog.configure(
-        processors=shared_processors
-        + [
+        processors=[
+            *shared_processors,
             structlog.stdlib.PositionalArgumentsFormatter(),
             structlog.processors.StackInfoRenderer(),
             structlog.stdlib.ProcessorFormatter.wrap_for_formatter,

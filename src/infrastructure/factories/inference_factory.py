@@ -30,8 +30,7 @@ class InferenceEngineFactory:
         target = cls._registry.get(key)
         if not target:
             raise ConfigurationError(
-                f"Unsupported inference engine '{engine_type}'. "
-                f"Valid supported types: {list(cls._registry.keys())}."
+                f"Unsupported inference engine '{engine_type}'. Valid supported types: {list(cls._registry.keys())}."
             )
         if isinstance(target, str):
             module_path, class_name = target.split(":", 1)

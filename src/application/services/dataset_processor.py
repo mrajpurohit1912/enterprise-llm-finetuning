@@ -3,7 +3,6 @@ src/application/services/dataset_processor.py
 Application service that maps formatting strategies across dataset splits.
 """
 
-from typing import Optional, Union
 from datasets import Dataset, DatasetDict
 
 from src.domain.exceptions import PreprocessingError
@@ -20,10 +19,10 @@ class DatasetProcessor:
 
     def process(
         self,
-        dataset: Union[DatasetDict, Dataset],
+        dataset: DatasetDict | Dataset,
         remove_columns: bool = False,
-        num_proc: Optional[int] = None,
-    ) -> Union[DatasetDict, Dataset]:
+        num_proc: int | None = None,
+    ) -> DatasetDict | Dataset:
         """
         Apply prompt formatting across all dataset splits.
 
@@ -50,9 +49,7 @@ class DatasetProcessor:
                     )
                 return DatasetDict(processed_splits)
             elif isinstance(dataset, Dataset):
-                return self._process_single_split(
-                    dataset, remove_columns=remove_columns, num_proc=num_proc
-                )
+                return self._process_single_split(dataset, remove_columns=remove_columns, num_proc=num_proc)
             else:
                 raise PreprocessingError(
                     f"Unsupported dataset type: {type(dataset).__name__}. Expected Dataset or DatasetDict."
@@ -66,17 +63,13 @@ class DatasetProcessor:
         self,
         split_data: Dataset,
         remove_columns: bool = False,
-        num_proc: Optional[int] = None,
+        num_proc: int | None = None,
     ) -> Dataset:
         """Processes a single dataset partition."""
         if len(split_data) == 0:
             return split_data
 
-        cols_to_remove = (
-            [col for col in split_data.column_names if col != "text"]
-            if remove_columns
-            else None
-        )
+        cols_to_remove = [col for col in split_data.column_names if col != "text"] if remove_columns else None
 
         processed = split_data.map(
             self._formatter.format_batch,

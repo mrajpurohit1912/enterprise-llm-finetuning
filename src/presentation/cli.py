@@ -193,7 +193,7 @@ def run_cli(
         if args.merging_only:
             return handle_merge_action(config, presenter=presenter)
 
-        if args.register_only: 
+        if args.register_only:
             return handle_model_registry_action(config, presenter=presenter)
 
         return handle_pipeline_action(

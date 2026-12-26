@@ -117,9 +117,7 @@ class VLLMInferenceEngine(IInferenceEngine):
             ),
         )
 
-    async def stream_generate(
-        self, request: ChatCompletionRequest
-    ) -> AsyncIterator[ChatCompletionChunk]:
+    async def stream_generate(self, request: ChatCompletionRequest) -> AsyncIterator[ChatCompletionChunk]:
         prompt = self._convert_messages_to_prompt(request.messages)
         sampling_params = self._create_sampling_params(request)
         request_id = f"chatcmpl-{uuid.uuid4().hex[:12]}"
@@ -134,7 +132,7 @@ class VLLMInferenceEngine(IInferenceEngine):
 
             first_choice = request_output.outputs[0]
             current_text = first_choice.text
-            delta_text = current_text[len(previous_text):]
+            delta_text = current_text[len(previous_text) :]
             previous_text = current_text
 
             finish_reason = first_choice.finish_reason

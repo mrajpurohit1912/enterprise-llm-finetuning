@@ -8,16 +8,16 @@ import os
 from pathlib import Path
 from typing import Any
 
-from huggingface_hub import HfApi
 import huggingface_hub.constants as hf_constants
+from huggingface_hub import HfApi
 from huggingface_hub.utils import HfHubHTTPError
-
-# Force standard Git-LFS upload protocol to avoid experimental XetHub CAS failures
-hf_constants.HF_HUB_DISABLE_XET = True
 
 from src.domain.exceptions import ModelRegistryError
 from src.domain.interfaces.model_registry import IModelRegistry
 from src.infrastructure.registry.model_card import ModelCardGenerator
+
+# Force standard Git-LFS upload protocol to avoid experimental XetHub CAS failures
+hf_constants.HF_HUB_DISABLE_XET = True
 
 logger = logging.getLogger(__name__)
 
@@ -69,16 +69,12 @@ class HuggingFaceHubRegistry(IModelRegistry):
         """
         artifact_path = Path(artifact_path)
         if not artifact_path.exists() or not artifact_path.is_dir():
-            raise ModelRegistryError(
-                f"Artifact directory '{artifact_path}' does not exist or is not a directory."
-            )
+            raise ModelRegistryError(f"Artifact directory '{artifact_path}' does not exist or is not a directory.")
 
         # Check if directory contains model weights or configs
         files = list(artifact_path.glob("*"))
         if not files:
-            raise ModelRegistryError(
-                f"Artifact directory '{artifact_path}' is empty. Nothing to register."
-            )
+            raise ModelRegistryError(f"Artifact directory '{artifact_path}' is empty. Nothing to register.")
 
         # Ensure authentication token is present
         token = self._token or os.getenv("HF_TOKEN") or os.getenv("HUGGINGFACE_TOKEN")
@@ -133,20 +129,12 @@ class HuggingFaceHubRegistry(IModelRegistry):
             )
 
             published_url = f"https://huggingface.co/{model_name}"
-            logger.info(
-                "Successfully published model to Hugging Face Hub: %s", published_url
-            )
+            logger.info("Successfully published model to Hugging Face Hub: %s", published_url)
             return published_url
 
         except HfHubHTTPError as http_err:
             logger.exception("Hugging Face Hub API error during publication.")
-            raise ModelRegistryError(
-                f"Hugging Face Hub API failure: {http_err}"
-            ) from http_err
+            raise ModelRegistryError(f"Hugging Face Hub API failure: {http_err}") from http_err
         except Exception as exc:
-            logger.exception(
-                "Failed to publish model '%s' to Hugging Face Hub.", model_name
-            )
-            raise ModelRegistryError(
-                f"Failed to publish model '{model_name}' to Hugging Face Hub: {exc}"
-            ) from exc
+            logger.exception("Failed to publish model '%s' to Hugging Face Hub.", model_name)
+            raise ModelRegistryError(f"Failed to publish model '{model_name}' to Hugging Face Hub: {exc}") from exc

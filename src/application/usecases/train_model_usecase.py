@@ -4,7 +4,7 @@ Use case orchestrating the model fine-tuning process using a TrainerBase port.
 """
 
 import logging
-from typing import Any, Optional
+from typing import Any
 
 from src.domain.exceptions import TrainerError
 from src.domain.interfaces.trainer import TrainerBase
@@ -29,9 +29,9 @@ class TrainModelUseCase:
         model: Any,
         train_dataset: Any,
         training_args: TrainingArgs,
-        tokenizer: Optional[Any] = None,
-        eval_dataset: Optional[Any] = None,
-        output_dir: Optional[str] = None,
+        tokenizer: Any | None = None,
+        eval_dataset: Any | None = None,
+        output_dir: str | None = None,
         **kwargs: Any,
     ) -> Any:
         """

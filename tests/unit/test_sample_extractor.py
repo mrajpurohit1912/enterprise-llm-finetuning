@@ -4,6 +4,7 @@ Unit tests for the EvaluationSampleExtractor composition service.
 """
 
 import unittest
+
 from src.domain.schemas.evaluation_schema import EvaluationConfig
 from src.infrastructure.evaluation.sample_extractor import EvaluationSampleExtractor
 

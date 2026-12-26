@@ -19,7 +19,7 @@ packages = ["src"]
 [project]
 name = "finetuning-basics"
 version = "0.1.0"
-description = "Add your description here"
+description = "Enterprise LLM Fine-Tuning, Evaluation, Registry, and Serving Platform"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
@@ -61,4 +61,99 @@ dev = [
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.16.6",
+]
+
+# ==============================================================================
+# Code Quality, Typing, Testing & Coverage Configuration
+# ==============================================================================
+
+[tool.ruff]
+target-version = "py313"
+line-length = 120
+src = ["."]
+extend-exclude = [
+    "basics",
+    "data_loader",
+    "notebooks",
+    "learnings",
+    "notes",
+    "outputs",
+    "output",
+    "wandb",
+    "dist",
+]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "B",    # flake8-bugbear
+    "UP",   # pyupgrade
+    "SIM",  # flake8-simplify
+    "RUF",  # ruff-specific rules
+    "BLE",  # flake8-blind-except
+    "PIE",  # flake8-pie
+    "PLW",  # pylint warnings
+    "G201", # logging exc_info
+]
+ignore = [
+    "E501",  # line length handled by formatter
+    "W291",  # trailing whitespace handled by formatter
+    "W293",  # blank line whitespace handled by formatter
+    "UP042", # keep (str, Enum) to avoid changing str() formatting in logs/tests
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["BLE001"]
+"src/main.py" = ["E402"] # intentional env setup before CLI import
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+
+[tool.basedpyright]
+pythonVersion = "3.13"
+typeCheckingMode = "basic"
+include = ["src"]
+exclude = [
+    "**/__pycache__",
+    "basics",
+    "data_loader",
+    "outputs",
+    "output",
+    "wandb",
+    "dist",
+]
+reportMissingTypeStubs = "none"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+norecursedirs = ["outputs", "output", "wandb", "dist", "basics", "data_loader", ".venv", ".git"]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+markers = [
+    "unit: Fast CPU-only unit tests with mocked external dependencies",
+    "integration: Multi-component integration tests",
+    "gpu: Tests requiring a CUDA-capable GPU",
+    "slow: Long-running tests excluded from fast PR checks",
+]
+
+[tool.coverage.run]
+source = ["src"]
+omit = [
+    "src/**/__init__.py",
+    "src/main.py",
+]
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
+fail_under = 70
+exclude_lines = [
+    "pragma: no cover",
+    "if __name__ == .__main__.:",
+    "raise NotImplementedError",
 ]

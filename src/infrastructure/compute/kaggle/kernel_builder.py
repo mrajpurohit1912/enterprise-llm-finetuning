@@ -77,8 +77,7 @@ class KaggleKernelBuilder:
         """
         if not self.lockfile_path.is_file():
             raise RemoteComputeError(
-                f"Lockfile not found at '{self.lockfile_path}'. "
-                "Cannot generate pinned requirements for Kaggle worker."
+                f"Lockfile not found at '{self.lockfile_path}'. Cannot generate pinned requirements for Kaggle worker."
             )
 
         uv_bin = shutil.which("uv")
@@ -106,9 +105,7 @@ class KaggleKernelBuilder:
                 timeout=60,
             )
         except Exception as exc:
-            raise RemoteComputeError(
-                f"Failed to execute 'uv export' from '{self.lockfile_path}': {exc}"
-            ) from exc
+            raise RemoteComputeError(f"Failed to execute 'uv export' from '{self.lockfile_path}': {exc}") from exc
 
         if result.returncode != 0:
             err = result.stderr.strip() or result.stdout.strip()

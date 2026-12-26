@@ -81,11 +81,7 @@ class GenerationLatencyStreamer(BaseStreamer):
         True inter-token decode latency excluding prefill (TTFT) in milliseconds.
         Requires at least 2 generated token steps so prefill is never conflated with decode.
         """
-        if (
-            self.first_token_time is None
-            or self.last_token_time is None
-            or self.decode_steps < 2
-        ):
+        if self.first_token_time is None or self.last_token_time is None or self.decode_steps < 2:
             return None
         return max(
             0.0,

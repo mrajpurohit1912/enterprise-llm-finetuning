@@ -5,7 +5,6 @@ Kaggle Dual-T4 GPU compute provider implementing IComputeProvider.
 
 import logging
 from pathlib import Path
-from typing import Optional
 
 from src.domain.interfaces.compute_provider import IComputeProvider
 from src.domain.schemas.compute_schema import RemoteJobStatus
@@ -20,9 +19,9 @@ class KaggleComputeProvider(IComputeProvider):
 
     def __init__(
         self,
-        api_client: Optional[KaggleApiClient] = None,
-        kernel_builder: Optional[KaggleKernelBuilder] = None,
-        workspace_dir: Optional[Path] = None,
+        api_client: KaggleApiClient | None = None,
+        kernel_builder: KaggleKernelBuilder | None = None,
+        workspace_dir: Path | None = None,
     ) -> None:
         self._client = api_client or KaggleApiClient()
         self._builder = kernel_builder or KaggleKernelBuilder()

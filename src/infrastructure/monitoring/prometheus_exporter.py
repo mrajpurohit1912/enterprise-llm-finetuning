@@ -5,7 +5,7 @@ Prometheus metrics registry and HTTP exporter server.
 
 import logging
 import socket
-from typing import Optional
+
 from prometheus_client import Gauge, start_http_server
 
 logger = logging.getLogger(__name__)
@@ -23,7 +23,7 @@ class PrometheusMetricsServer:
     """Manages the lifecycle of the Prometheus HTTP metrics scrape server."""
 
     _is_running: bool = False
-    _active_port: Optional[int] = None
+    _active_port: int | None = None
 
     @classmethod
     def is_port_in_use(cls, port: int) -> bool:
@@ -63,6 +63,6 @@ class PrometheusMetricsServer:
             cls._active_port = port
             logger.info("Prometheus metrics exporter started on http://0.0.0.0:%d/metrics", port)
             return True
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             logger.error("Failed to start Prometheus metrics exporter on port %d: %s", port, exc)
             return False

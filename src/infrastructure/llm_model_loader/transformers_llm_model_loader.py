@@ -1,23 +1,23 @@
-from typing import Any, Optional
-from pathlib import Path
-from transformers import AutoModelForCausalLM, PreTrainedModel
-from peft import PeftConfig, PeftModel
-import torch
-
-from src.domain.interfaces.model_loader import ModelLoaderBase
-from src.domain.exceptions import ModelLoadError,ModelMergeError
-from src.domain.interfaces.config_loader import ConfigLoaderBase
 import os
+from pathlib import Path
+from typing import Any
+
+import torch
+from peft import PeftModel
+from transformers import AutoModelForCausalLM, PreTrainedModel
+
+from src.domain.exceptions import ModelLoadError, ModelMergeError
+from src.domain.interfaces.model_loader import ModelLoaderBase
 
 
 class TransformerLlmModelLoader(ModelLoaderBase):
-    """Hugging Face causal language model loader adapter implementing ModelLoaderBase."""     
-        
+    """Hugging Face causal language model loader adapter implementing ModelLoaderBase."""
+
     def load_base_model(
-        self, 
-        model_id: str, 
-        quantization_config: Optional[Any] = None, 
-        device_map: Optional[Any] = None,
+        self,
+        model_id: str,
+        quantization_config: Any | None = None,
+        device_map: Any | None = None,
         **kwargs: Any,
     ) -> PreTrainedModel:
         """
@@ -37,10 +37,9 @@ class TransformerLlmModelLoader(ModelLoaderBase):
         if not model_id or not model_id.strip():
             raise ModelLoadError("Model ID cannot be empty or blank.")
 
-
         if device_map is None:
             if torch.cuda.is_available():
-                local_rank = int(os.environ.get("LOCAL_RANK", 0))
+                local_rank = int(os.environ.get("LOCAL_RANK", "0"))
                 device_map = {"": local_rank}
             else:
                 device_map = "cpu"
@@ -64,7 +63,7 @@ class TransformerLlmModelLoader(ModelLoaderBase):
                     **kwargs,
                 )
             else:
-                compute_dtype = torch.float16 
+                compute_dtype = torch.float16
                 model = AutoModelForCausalLM.from_pretrained(
                     pretrained_model_name_or_path=model_id.strip(),
                     dtype=compute_dtype,
@@ -78,51 +77,41 @@ class TransformerLlmModelLoader(ModelLoaderBase):
             if hasattr(model, "config"):
                 model.config.torch_dtype = compute_dtype
 
-
-            for name, param in model.named_parameters():
+            for _name, param in model.named_parameters():
                 if param is not None and param.dtype == torch.bfloat16:
                     param.data = param.data.to(compute_dtype)
 
-            for name, buf in model.named_buffers():
+            for _name, buf in model.named_buffers():
                 if buf is not None and buf.dtype == torch.bfloat16:
                     buf.data = buf.data.to(compute_dtype)
 
             return model
         except Exception as exc:
-            raise ModelLoadError(
-                f"Failed to load LLM model '{model_id}': {exc}"
-            ) from exc
+            raise ModelLoadError(f"Failed to load LLM model '{model_id}': {exc}") from exc
 
-    def load_adapters(
-            self,
-            base_model,
-            adapter_path:Path):
-        
+    def load_adapters(self, base_model, adapter_path: Path):
+
         try:
             merged_model = PeftModel.from_pretrained(base_model, adapter_path)
             return merged_model
         except Exception as exc:
-            raise ModelLoadError(
-                f"Failed to merge base model and adapter {exc}"
-            ) from exc
-
+            raise ModelLoadError(f"Failed to merge base model and adapter {exc}") from exc
 
     def save_merged_model(self, peft_model: Any, output_dir: Path) -> Path:
         try:
             output_dir = Path(output_dir)
             output_dir.mkdir(parents=True, exist_ok=True)
-  
+
             # 1. Fuse weights
-            fused_model = peft_model.merge_and_unload()                                                                                                                                
-                                                                                                                                                                                       
-            # 2. Save standalone safetensors weights                                                                                                                                   
-            fused_model.save_pretrained(str(output_dir), safe_serialization=True)                                                                                                      
-            return output_dir                                                                                                                                                          
-        except Exception as exc:                                                                                                                                                       
-            raise ModelMergeError(f"Failed to save merged model: {exc}") from exc    
+            fused_model = peft_model.merge_and_unload()
 
+            # 2. Save standalone safetensors weights
+            fused_model.save_pretrained(str(output_dir), safe_serialization=True)
+            return output_dir
+        except Exception as exc:
+            raise ModelMergeError(f"Failed to save merged model: {exc}") from exc
 
-    def _build_bnb_config(self, quantization_config: Optional[Any]) -> Optional[Any]:
+    def _build_bnb_config(self, quantization_config: Any | None) -> Any | None:
         """Convert domain QuantizationConfig or return existing BitsAndBytesConfig."""
         if quantization_config is None:
             return None
@@ -179,11 +168,11 @@ class TransformerLlmModelLoader(ModelLoaderBase):
             peft_model = get_peft_model(model, lora_config)
 
             # Defensive alignment: Ensure trainable LoRA parameters and buffers do not retain bfloat16
-            for name, param in peft_model.named_parameters():
+            for _name, param in peft_model.named_parameters():
                 if param is not None and param.dtype == torch.bfloat16:
                     param.data = param.data.to(torch.float32)
 
-            for name, buf in peft_model.named_buffers():
+            for _name, buf in peft_model.named_buffers():
                 if buf is not None and buf.dtype == torch.bfloat16:
                     buf.data = buf.data.to(torch.float32)
 

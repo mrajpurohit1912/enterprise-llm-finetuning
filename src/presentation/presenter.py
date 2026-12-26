@@ -59,9 +59,7 @@ class ConsolePresenter:
         print("=======================================================")
 
     @staticmethod
-    def render_remote_watch_tick(
-        timestamp: str, remote_job_id: str | None, status: str
-    ) -> None:
+    def render_remote_watch_tick(timestamp: str, remote_job_id: str | None, status: str) -> None:
         """Render a single polling tick during watch mode."""
         print(f"[{timestamp}] Job '{remote_job_id}' Status: {status.upper()}")
 
@@ -100,34 +98,22 @@ class ConsolePresenter:
             print(f"Exact Match (EM)  : {result.evaluation.metrics.exact_match:.4f}")
             print(f"ROUGE-L           : {result.evaluation.metrics.rouge_l or 0.0:.4f}")
             if result.evaluation.metrics.tolerance_accuracy_5pct is not None:
-                print(
-                    f"Tolerance Acc (<=5%): {result.evaluation.metrics.tolerance_accuracy_5pct * 100:.2f}%"
-                )
+                print(f"Tolerance Acc (<=5%): {result.evaluation.metrics.tolerance_accuracy_5pct * 100:.2f}%")
             if result.evaluation.metrics.tolerance_accuracy_1pct is not None:
-                print(
-                    f"Strict Acc (<=1%)  : {result.evaluation.metrics.tolerance_accuracy_1pct * 100:.2f}%"
-                )
+                print(f"Strict Acc (<=1%)  : {result.evaluation.metrics.tolerance_accuracy_1pct * 100:.2f}%")
             if result.evaluation.metrics.sign_accuracy is not None:
-                print(
-                    f"Sign Accuracy     : {result.evaluation.metrics.sign_accuracy * 100:.2f}%"
-                )
+                print(f"Sign Accuracy     : {result.evaluation.metrics.sign_accuracy * 100:.2f}%")
             if result.evaluation.metrics.parseable_number_rate is not None:
-                print(
-                    f"Parseable Rate    : {result.evaluation.metrics.parseable_number_rate * 100:.2f}%"
-                )
+                print(f"Parseable Rate    : {result.evaluation.metrics.parseable_number_rate * 100:.2f}%")
             if result.evaluation.metrics.median_relative_error is not None:
-                print(
-                    f"Median Rel Error  : {result.evaluation.metrics.median_relative_error * 100:.2f}%"
-                )
+                print(f"Median Rel Error  : {result.evaluation.metrics.median_relative_error * 100:.2f}%")
             if result.evaluation.delta_metrics:
                 delta_f1 = result.evaluation.delta_metrics.get("delta_f1_score", 0.0)
                 delta_em = result.evaluation.delta_metrics.get("delta_exact_match", 0.0)
                 print(f"Delta Uplift (ΔF1): {delta_f1:+.4f}")
                 print(f"Delta Uplift (ΔEM): {delta_em:+.4f}")
             if result.evaluation.tpot_ms_p50 is not None:
-                print(
-                    f"TPOT (P50 Decode) : {result.evaluation.tpot_ms_p50:.2f} ms/token"
-                )
+                print(f"TPOT (P50 Decode) : {result.evaluation.tpot_ms_p50:.2f} ms/token")
             if result.evaluation.ttft_ms_p50 is not None:
                 print(f"TTFT (P50 Prefill): {result.evaluation.ttft_ms_p50:.2f} ms")
             if result.evaluation.peak_memory_mb is not None:
@@ -136,13 +122,13 @@ class ConsolePresenter:
             print(f"Quality Gate      : {gate}")
         print("=======================================================\n")
 
-    @staticmethod 
+    @staticmethod
     def render_registry_summary(model_name: str, published_uri: str, provider_name: str) -> None:
         """Render model registry publication confirmation."""
         print("\n=======================================================")
         print("          MODEL REGISTRY PUBLICATION SUMMARY           ")
-        print("=======================================================") 
-        print(f"Model Identifier  : {model_name}") 
+        print("=======================================================")
+        print(f"Model Identifier  : {model_name}")
         print(f"Registry Backend  : {provider_name}")
         print(f"Published URI     : {published_uri}")
         print("=======================================================\n")
@@ -151,6 +137,7 @@ class ConsolePresenter:
     def render_error(title: str, message: str) -> None:
         """Render domain or fatal error message to stderr."""
         print(f"[{title}] {message}", file=sys.stderr)
+
     @staticmethod
     def render_server_header(
         host: str,

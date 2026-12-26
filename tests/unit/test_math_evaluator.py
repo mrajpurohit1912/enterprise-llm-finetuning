@@ -26,9 +26,7 @@ def _make_mock_model_and_tokenizer(decoded_batches):
     mock_param = MagicMock()
     mock_param.device = torch.device("cpu")
     mock_model.parameters.return_value = iter([mock_param])
-    mock_model.generate.side_effect = [
-        torch.tensor([[1, 2]] * len(batch)) for batch in decoded_batches
-    ]
+    mock_model.generate.side_effect = [torch.tensor([[1, 2]] * len(batch)) for batch in decoded_batches]
 
     mock_tokenizer = MagicMock()
     mock_tokenizer.pad_token_id = 0

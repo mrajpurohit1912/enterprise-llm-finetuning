@@ -7,6 +7,14 @@ import unittest
 from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
+
+pytest.importorskip("fastapi", reason="serving extra (fastapi) not installed")
+pytest.importorskip(
+    "prometheus_fastapi_instrumentator",
+    reason="serving extra (prometheus-fastapi-instrumentator) not installed",
+)
+
 from fastapi.testclient import TestClient
 
 from src.domain.exceptions import ModelInferenceError
@@ -100,6 +108,7 @@ class TestInferenceServer(unittest.TestCase):
 
     def test_chat_completions_streaming(self) -> None:
         """POST /v1/chat/completions (stream=True) returns SSE formatted text stream."""
+
         async def mock_stream_execute(*args: object, **kwargs: object) -> AsyncIterator[str]:
             yield 'data: {"id": "chunk-1"}\n\n'
             yield 'data: {"id": "chunk-2"}\n\n'

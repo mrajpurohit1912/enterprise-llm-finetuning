@@ -100,12 +100,10 @@ class TestSyncRemoteJobUseCase(unittest.TestCase):
             # Prepare a receipt
             receipt_file = receipts_dir / "latest.json"
             receipt_file.write_text(
-                json.dumps({
-                    "job_id": "test_exp_completed",
-                    "remote_job_id": "user/test-completed",
-                    "status": "running"
-                }),
-                encoding="utf-8"
+                json.dumps(
+                    {"job_id": "test_exp_completed", "remote_job_id": "user/test-completed", "status": "running"}
+                ),
+                encoding="utf-8",
             )
 
             mock_provider = MagicMock()

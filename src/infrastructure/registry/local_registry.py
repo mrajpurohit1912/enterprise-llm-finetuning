@@ -58,15 +58,11 @@ class LocalModelRegistry(IModelRegistry):
         """
         artifact_path = Path(artifact_path)
         if not artifact_path.exists() or not artifact_path.is_dir():
-            raise ModelRegistryError(
-                f"Artifact directory '{artifact_path}' does not exist or is not a directory."
-            )
+            raise ModelRegistryError(f"Artifact directory '{artifact_path}' does not exist or is not a directory.")
 
         files = list(artifact_path.glob("*"))
         if not files:
-            raise ModelRegistryError(
-                f"Artifact directory '{artifact_path}' is empty. Nothing to register."
-            )
+            raise ModelRegistryError(f"Artifact directory '{artifact_path}' is empty. Nothing to register.")
 
         try:
             timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
@@ -104,9 +100,7 @@ class LocalModelRegistry(IModelRegistry):
             # Persist raw metadata json for programmatic querying
             if metadata:
                 metadata_path = target_version_dir / "registry_metadata.json"
-                metadata_path.write_text(
-                    json.dumps(metadata, indent=2, default=str), encoding="utf-8"
-                )
+                metadata_path.write_text(json.dumps(metadata, indent=2, default=str), encoding="utf-8")
 
             # Update 'latest' pointer directory
             latest_dir = self.registry_dir / model_name / "latest"
@@ -116,9 +110,7 @@ class LocalModelRegistry(IModelRegistry):
                 else:
                     shutil.rmtree(latest_dir)
             try:
-                latest_dir.symlink_to(
-                    target_version_dir.resolve(), target_is_directory=True
-                )
+                latest_dir.symlink_to(target_version_dir.resolve(), target_is_directory=True)
             except OSError:
                 # Fallback if symlinks not supported on filesystem
                 shutil.copytree(target_version_dir, latest_dir, dirs_exist_ok=True)

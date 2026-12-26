@@ -29,7 +29,7 @@ class TestYamlConfigLoader(unittest.TestCase):
                 "  load_in_4bit: true\n"
             )
             tmp_path = tmp.name
-  
+
         try:
             loader = YamlConfigLoader(config_path=tmp_path)
             config = loader.load_config()
@@ -42,7 +42,7 @@ class TestYamlConfigLoader(unittest.TestCase):
 
     def test_default_project_config_is_schema_valid(self) -> None:
         """The checked-in default config should always satisfy the Pydantic schema."""
-        config = YamlConfigLoader(config_path="src/finetuning_config.yaml").load_config() 
+        config = YamlConfigLoader(config_path="src/finetuning_config.yaml").load_config()
         self.assertTrue(bool(config.experiment.name))
         self.assertTrue(bool(config.dataset.dataset_name))
         self.assertTrue(bool(config.llm_model.llm_model_id))

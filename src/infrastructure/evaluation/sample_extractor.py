@@ -5,7 +5,7 @@ Implements the ISampleExtractor domain port via Composition.
 """
 
 import logging
-from typing import Any, List, Optional, Tuple
+from typing import Any
 
 from src.domain.interfaces.sample_extractor import ISampleExtractor
 from src.domain.schemas.evaluation_schema import EvaluationConfig
@@ -29,7 +29,7 @@ class EvaluationSampleExtractor(ISampleExtractor):
         self,
         dataset: Any,
         eval_config: EvaluationConfig,
-    ) -> List[Tuple[str, str]]:
+    ) -> list[tuple[str, str]]:
         """
         Dynamically extracts (prompt, reference_answer) pairs from dataset partitions.
 
@@ -40,7 +40,7 @@ class EvaluationSampleExtractor(ISampleExtractor):
         Returns:
             List[Tuple[str, str]]: Standardized list of (clean_prompt, clean_answer) tuples.
         """
-        samples: List[Tuple[str, str]] = []
+        samples: list[tuple[str, str]] = []
         max_samples = eval_config.max_eval_samples
 
         total_len = len(dataset) if hasattr(dataset, "__len__") else None
@@ -68,11 +68,7 @@ class EvaluationSampleExtractor(ISampleExtractor):
             if prompt is None and "messages" in item and isinstance(item["messages"], list):
                 msgs = item["messages"]
                 user_msgs = [m.get("content") for m in msgs if m.get("role") in ("user", "human")]
-                assistant_msgs = [
-                    m.get("content")
-                    for m in msgs
-                    if m.get("role") in ("assistant", "bot", "gpt")
-                ]
+                assistant_msgs = [m.get("content") for m in msgs if m.get("role") in ("assistant", "bot", "gpt")]
                 if user_msgs and assistant_msgs:
                     prompt = user_msgs[-1]
                     answer = assistant_msgs[-1]
@@ -80,9 +76,7 @@ class EvaluationSampleExtractor(ISampleExtractor):
             if prompt is None and "conversations" in item and isinstance(item["conversations"], list):
                 msgs = item["conversations"]
                 user_msgs = [m.get("value") for m in msgs if m.get("from") in ("human", "user")]
-                assistant_msgs = [
-                    m.get("value") for m in msgs if m.get("from") in ("gpt", "assistant")
-                ]
+                assistant_msgs = [m.get("value") for m in msgs if m.get("from") in ("gpt", "assistant")]
                 if user_msgs and assistant_msgs:
                     prompt = user_msgs[-1]
                     answer = assistant_msgs[-1]
@@ -113,7 +107,11 @@ class EvaluationSampleExtractor(ISampleExtractor):
                     None,
                 )
                 answer_key = next(
-                    (k for k in keys if any(w in k.lower() for w in ["answer", "response", "output", "target", "label"])),
+                    (
+                        k
+                        for k in keys
+                        if any(w in k.lower() for w in ["answer", "response", "output", "target", "label"])
+                    ),
                     None,
                 )
                 if prompt_key and answer_key:
@@ -130,11 +128,7 @@ class EvaluationSampleExtractor(ISampleExtractor):
                         break
 
         if not samples and dataset:
-            available_cols = (
-                list(dataset[0].keys())
-                if hasattr(dataset, "__getitem__") and len(dataset) > 0
-                else []
-            )
+            available_cols = list(dataset[0].keys()) if hasattr(dataset, "__getitem__") and len(dataset) > 0 else []
             logger.warning(
                 "Dynamic extractor could not extract prompt/target pairs. Available columns: %s. "
                 "Consider setting 'prompt_column' and 'target_column' in 'evaluation' configuration.",

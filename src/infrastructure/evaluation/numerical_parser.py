@@ -9,13 +9,9 @@ import re
 from src.infrastructure.evaluation.answer_extractor import AnswerExtractor
 
 # Standalone accounting negative format, e.g. "(107)", "($ 35.5)", "(1,234.50%)", NOT prose like "Step (1)"
-_ACCOUNTING_NEG_RE = re.compile(
-    r"^\s*\(\s*[$€£¥₹]?\s*(\d[\d,]*(?:\.\d+)?)\s*(%?)\s*\)\s*$"
-)
+_ACCOUNTING_NEG_RE = re.compile(r"^\s*\(\s*[$€£¥₹]?\s*(\d[\d,]*(?:\.\d+)?)\s*(%?)\s*\)\s*$")
 # Simple standalone fraction, e.g. "3/4" or "-5 / 2"
-_FRACTION_RE = re.compile(
-    r"^\s*([-+]?\d+(?:\.\d+)?)\s*/\s*([-+]?\d+(?:\.\d+)?)\s*$"
-)
+_FRACTION_RE = re.compile(r"^\s*([-+]?\d+(?:\.\d+)?)\s*/\s*([-+]?\d+(?:\.\d+)?)\s*$")
 # Number token (not attached to leading letters/digits like "FY2024"), preserving an attached sign
 _NUMBER_TOKEN_RE = re.compile(
     r"(?<![A-Za-z0-9.])([-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][-+]?\d+)?|[-+]?\.\d+)(%)?"

@@ -3,7 +3,9 @@ src/infrastructure/monitoring/prometheus_callback.py
 Hugging Face Trainer callback exporting real-time training and hardware metrics to Prometheus.
 """
 
+import contextlib
 import logging
+
 import torch
 from transformers import TrainerCallback, TrainerControl, TrainerState, TrainingArguments
 
@@ -29,7 +31,7 @@ class PrometheusCallback(TrainerCallback):
         args: TrainingArguments,
         state: TrainerState,
         control: TrainerControl,
-        logs: dict = None,
+        logs: dict | None = None,
         **kwargs,
     ) -> None:
         """Invoked on each training log interval to record loss and hardware metrics."""
@@ -38,16 +40,12 @@ class PrometheusCallback(TrainerCallback):
 
         # 1. Update ML Training Metrics
         if "loss" in logs:
-            try:
+            with contextlib.suppress(ValueError, TypeError):
                 PROM_TRAINING_LOSS.set(float(logs["loss"]))
-            except (ValueError, TypeError):
-                pass
 
         if "learning_rate" in logs:
-            try:
+            with contextlib.suppress(ValueError, TypeError):
                 PROM_LEARNING_RATE.set(float(logs["learning_rate"]))
-            except (ValueError, TypeError):
-                pass
 
         if state.global_step is not None:
             PROM_TRAINING_STEP.set(state.global_step)
@@ -62,5 +60,5 @@ class PrometheusCallback(TrainerCallback):
                 reserved_mb = torch.cuda.memory_reserved() / (1024**2)
                 PROM_GPU_VRAM_ALLOCATED_MB.set(round(allocated_mb, 2))
                 PROM_GPU_VRAM_RESERVED_MB.set(round(reserved_mb, 2))
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 logger.debug("Failed to read CUDA memory telemetry: %s", exc)

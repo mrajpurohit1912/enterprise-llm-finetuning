@@ -4,9 +4,8 @@ Port interface for model loading, quantization, and adapter attachment.
 """
 
 from abc import ABC, abstractmethod
-from typing import Any
 from pathlib import Path
-from src.domain.interfaces.config_loader import ConfigLoaderBase
+from typing import Any
 
 
 class ModelLoaderBase(ABC):
@@ -17,7 +16,9 @@ class ModelLoaderBase(ABC):
         return self.load_base_model(model_id, quantization_config=quantization_config, device_map=device_map, **kwargs)
 
     @abstractmethod
-    def load_base_model(self, model_id: str, quantization_config: Any = None, device_map: Any = None, **kwargs: Any) -> Any:
+    def load_base_model(
+        self, model_id: str, quantization_config: Any = None, device_map: Any = None, **kwargs: Any
+    ) -> Any:
         """
         Load foundation model in specified precision.
 
@@ -32,7 +33,7 @@ class ModelLoaderBase(ABC):
         raise NotImplementedError("load_model method must be implemented by concrete loader.")
 
     @abstractmethod
-    def load_adapters(self,adapter_path:Path):
+    def load_adapters(self, adapter_path: Path):
         """
         Load adapter model in specified precision.
 
@@ -42,13 +43,12 @@ class ModelLoaderBase(ABC):
         Returns:
             PreTrainedModel instance.
         """
-        
+
         raise NotImplementedError("load_adapters method must be implemented by concrete loader.")
 
     @abstractmethod
     def save_merged_model(self):
         raise NotImplementedError("save_merged_model method must be implemented by concrete loader.")
-
 
     @abstractmethod
     def apply_peft(self, model: Any, peft_config: Any) -> Any:

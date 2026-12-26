@@ -4,7 +4,7 @@ Port interface for model fine-tuning trainers.
 """
 
 from abc import ABC, abstractmethod
-from typing import Any, Optional
+from typing import Any
 
 from src.domain.schemas.config_schema import TrainingArgs
 
@@ -18,9 +18,9 @@ class TrainerBase(ABC):
         model: Any,
         train_dataset: Any,
         training_args: TrainingArgs,
-        tokenizer: Optional[Any] = None,
-        eval_dataset: Optional[Any] = None,
-        output_dir: Optional[str] = None,
+        tokenizer: Any | None = None,
+        eval_dataset: Any | None = None,
+        output_dir: str | None = None,
         **kwargs: Any,
     ) -> Any:
         """

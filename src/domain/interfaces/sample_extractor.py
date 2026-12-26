@@ -4,7 +4,7 @@ Abstract Port defining the contract for extracting evaluation prompt/reference p
 """
 
 from abc import ABC, abstractmethod
-from typing import Any, List, Tuple
+from typing import Any
 
 from src.domain.schemas.evaluation_schema import EvaluationConfig
 
@@ -20,7 +20,7 @@ class ISampleExtractor(ABC):
         self,
         dataset: Any,
         eval_config: EvaluationConfig,
-    ) -> List[Tuple[str, str]]:
+    ) -> list[tuple[str, str]]:
         """
         Dynamically extracts (prompt, reference_answer) pairs from diverse dataset structures.
 

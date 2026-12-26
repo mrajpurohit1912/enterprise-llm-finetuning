@@ -56,7 +56,6 @@ class ModelRegistryFactory:
         if registry_cls is None:
             valid_types = list(cls._registry.keys())
             raise ConfigurationError(
-                f"Unsupported model registry type '{registry_type}'. "
-                f"Valid supported types: {valid_types}."
+                f"Unsupported model registry type '{registry_type}'. Valid supported types: {valid_types}."
             )
         return registry_cls(**kwargs)

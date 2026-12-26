@@ -4,7 +4,8 @@ TRL SFTTrainer adapter implementing TrainerBase.
 """
 
 import logging
-from typing import Any, Optional
+from typing import Any
+
 from trl import SFTConfig, SFTTrainer
 
 from src.domain.interfaces.trainer import TrainerBase
@@ -21,9 +22,9 @@ class TrlTrainer(TrainerBase):
         model: Any,
         train_dataset: Any,
         training_args: TrainingArgs,
-        tokenizer: Optional[Any] = None,
-        eval_dataset: Optional[Any] = None,
-        output_dir: Optional[str] = None,
+        tokenizer: Any | None = None,
+        eval_dataset: Any | None = None,
+        output_dir: str | None = None,
         **kwargs: Any,
     ) -> Any:
         """
@@ -44,11 +45,10 @@ class TrlTrainer(TrainerBase):
         save_path = output_dir or "./outputs"
 
         # 1. Defensively extract split if DatasetDict is provided (before building SFTConfig)
-        if hasattr(train_dataset, "keys") and hasattr(train_dataset, "__getitem__"):
-            if "train" in train_dataset:
-                if eval_dataset is None:
-                    eval_dataset = train_dataset.get("test") or train_dataset.get("validation") or train_dataset.get("eval")
-                train_dataset = train_dataset["train"]
+        if hasattr(train_dataset, "keys") and hasattr(train_dataset, "__getitem__") and "train" in train_dataset:
+            if eval_dataset is None:
+                eval_dataset = train_dataset.get("test") or train_dataset.get("validation") or train_dataset.get("eval")
+            train_dataset = train_dataset["train"]
 
         # 2. Extract monitoring configuration (single source of truth when supplied)
         monitoring_config = kwargs.pop("monitoring_config", None)
@@ -99,9 +99,17 @@ class TrlTrainer(TrainerBase):
 
             # Handle DeepSpeed
             elif strategy == "deepspeed_stage_2":
-                deepspeed_arg = str(hardware_config.deepspeed_config_path) if hardware_config.deepspeed_config_path else "configs/ds_zero2.json"
+                deepspeed_arg = (
+                    str(hardware_config.deepspeed_config_path)
+                    if hardware_config.deepspeed_config_path
+                    else "configs/ds_zero2.json"
+                )
             elif strategy == "deepspeed_stage_3":
-                deepspeed_arg = str(hardware_config.deepspeed_config_path) if hardware_config.deepspeed_config_path else "configs/ds_zero3.json"
+                deepspeed_arg = (
+                    str(hardware_config.deepspeed_config_path)
+                    if hardware_config.deepspeed_config_path
+                    else "configs/ds_zero3.json"
+                )
 
         # 4. Inject into SFTConfig
         sft_config = SFTConfig(
@@ -149,6 +157,7 @@ class TrlTrainer(TrainerBase):
                 "Aligning trainable adapter parameters to float32 to counteract TRL SFTTrainer automatic bfloat16 cast for FP16 execution..."
             )
             import torch
+
             for param in trainer.model.parameters():
                 if param.requires_grad:
                     param.data = param.data.to(torch.float32)

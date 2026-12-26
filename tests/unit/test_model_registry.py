@@ -162,9 +162,7 @@ class TestHuggingFaceHubRegistry(unittest.TestCase):
 
     def test_register_model_success(self) -> None:
         """Successful model registration invokes create_repo and upload_folder."""
-        self.mock_api.create_repo.return_value = (
-            "https://huggingface.co/user/test-model"
-        )
+        self.mock_api.create_repo.return_value = "https://huggingface.co/user/test-model"
 
         registry = HuggingFaceHubRegistry(token="hf_test_token", api=self.mock_api)
         url = registry.register_model(
@@ -221,9 +219,7 @@ class TestModelRegistryFactory(unittest.TestCase):
         """Unsupported registry type raises ConfigurationError."""
         with self.assertRaises(ConfigurationError) as ctx:
             ModelRegistryFactory.get_registry("unknown_cloud")
-        self.assertIn(
-            "Unsupported model registry type 'unknown_cloud'", str(ctx.exception)
-        )
+        self.assertIn("Unsupported model registry type 'unknown_cloud'", str(ctx.exception))
 
     def test_register_provider_dynamic(self) -> None:
         """Supports dynamic registration of custom registry adapters."""
