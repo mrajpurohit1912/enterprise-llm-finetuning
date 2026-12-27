@@ -5,15 +5,20 @@ Coordinates application use cases with presentation rendering.
 """
 
 import argparse
+import os
 import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+from src.domain.exceptions import ConfigurationError
 from src.domain.schemas.compute_schema import RemoteJobStatus
 from src.domain.schemas.config_schema import ExperimentConfig
 from src.domain.schemas.evaluation_schema import EvaluationResult
+from src.domain.schemas.pipeline_run_metadata import PipelineStage
+from src.domain.schemas.pipeline_schema import TrainPipelineResult
 from src.infrastructure.config.yaml_loader import YamlConfigLoader
 from src.presentation.composition_root import (
+    build_endpoint_eval_usecase,
     build_merge_usecase,
     build_register_usecase,
     build_remote_usecases,
@@ -122,6 +127,100 @@ def handle_model_registry_action(
     )
 
     return 0
+
+
+def handle_endpoint_eval_action(
+    args: argparse.Namespace,
+    config: ExperimentConfig,
+    presenter: ConsolePresenter | None = None,
+) -> int:
+    """Evaluate a live OpenAI-compatible HTTP endpoint (e.g. vLLM) with zero local GPU usage."""
+    presenter = presenter or ConsolePresenter()
+    if config.evaluation is None:
+        raise ConfigurationError("Evaluation configuration section is missing from the YAML config.")
+
+    endpoint_url = args.eval_endpoint
+    model_name = getattr(args, "eval_model", None)
+    api_key = getattr(args, "eval_api_key", None) or os.getenv("EVAL_API_KEY")
+    timeout_seconds = getattr(args, "eval_timeout", 120.0)
+
+    eval_usecase, dataset_factory, run_tracker = build_endpoint_eval_usecase(
+        config=config,
+        endpoint_url=endpoint_url,
+        model_name=model_name,
+        api_key=api_key,
+        timeout_seconds=timeout_seconds,
+    )
+
+    run_start = time.perf_counter()
+    run_id, run_dir = run_tracker.initialize_run(config=config, trigger_mode="eval_endpoint")
+    run_tracker.start_run(run_id)
+    current_stage = PipelineStage.DATA_PREPROCESSING
+
+    try:
+        eval_split = config.evaluation.eval_split or config.dataset.eval_split
+        run_tracker.start_stage(run_id, current_stage, details={"eval_split": eval_split})
+        loader = dataset_factory.get_loader(config.dataset.source)
+        eval_dataset = loader.load_data(
+            dataset_name=config.dataset.dataset_name,
+            split=eval_split,
+            subset_name=config.dataset.subset_name,
+        )
+        split_size = len(eval_dataset) if hasattr(eval_dataset, "__len__") else 0
+        run_tracker.complete_stage(run_id, current_stage, details={"eval_split_size": split_size})
+        run_tracker.update_manifest(run_id, dataset_split_sizes={eval_split: split_size})
+
+        run_tracker.skip_stage(run_id, PipelineStage.MODEL_LOAD, reason="Using remote HTTP eval endpoint")
+        run_tracker.skip_stage(run_id, PipelineStage.TRAINING, reason="eval_endpoint mode")
+
+        current_stage = PipelineStage.MODEL_EVALUATION
+        run_tracker.start_stage(run_id, current_stage, details={"eval_endpoint": endpoint_url})
+        eval_result = eval_usecase.execute(
+            model=None,
+            tokenizer=None,
+            eval_dataset=eval_dataset,
+            eval_config=config.evaluation,
+            experiment_name=config.experiment.name,
+            model_id=model_name or config.llm_model.llm_model_id,
+            output_dir=str(run_dir),
+        )
+        run_tracker.complete_stage(
+            run_id,
+            current_stage,
+            details={
+                "exact_match": eval_result.metrics.exact_match,
+                "f1_score": eval_result.metrics.f1_score,
+                "passed_quality_gate": eval_result.passed_quality_gate,
+            },
+        )
+        run_tracker.skip_stage(run_id, PipelineStage.MODEL_MERGING, reason="eval_endpoint mode")
+        run_tracker.skip_stage(run_id, PipelineStage.MODEL_REGISTRY, reason="eval_endpoint mode")
+
+        report_path = run_dir / "evaluation_report.json"
+        run_tracker.complete_run(
+            run_id,
+            evaluation_report_path=str(report_path) if report_path.exists() else None,
+            metrics=eval_result.metrics.model_dump(),
+            passed_quality_gate=eval_result.passed_quality_gate,
+        )
+        manifest_path = run_dir / "manifest.json"
+        elapsed = round(time.perf_counter() - run_start, 2)
+        result = TrainPipelineResult(
+            experiment_name=config.experiment.name,
+            status="SUCCESS",
+            output_dir=str(run_dir),
+            duration_seconds=elapsed,
+            dataset_size={eval_split: split_size},
+            evaluation=eval_result,
+            run_id=run_id,
+            manifest_path=str(manifest_path) if manifest_path.exists() else None,
+        )
+        presenter.render_pipeline_summary(result)
+        return 0
+    except Exception as exc:
+        run_tracker.fail_stage(run_id, current_stage, exc)
+        run_tracker.fail_run(run_id, exc, failed_stage=current_stage)
+        raise
 
 
 def handle_pipeline_action(

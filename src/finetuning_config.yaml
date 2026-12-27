@@ -110,7 +110,7 @@ artifact:
   export_format: "safetensors"
 
 serving:
-  engine: "transformers" # Options: transformers | vllm
+  engine: "vllm" # Options: transformers | vllm
   model_path: "mrajpurohit1912/Qwen2.5-3B-Instruct-squad-LoRA" # If null, falls back to registry.model_name
   quantization: "4bit" # Options: 4bit | 8bit | none
   host: "0.0.0.0"

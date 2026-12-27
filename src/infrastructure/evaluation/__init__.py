@@ -8,6 +8,7 @@ from src.infrastructure.evaluation.deterministic_evaluator import DeterministicE
 from src.infrastructure.evaluation.financial_evaluator import FinancialEvaluator
 from src.infrastructure.evaluation.latency_profiler import GenerationLatencyStreamer
 from src.infrastructure.evaluation.math_evaluator import MathEvaluator
+from src.infrastructure.evaluation.openai_http_evaluator import OpenAIHttpEvaluator
 from src.infrastructure.evaluation.sample_extractor import EvaluationSampleExtractor
 
 __all__ = [
@@ -17,4 +18,5 @@ __all__ = [
     "FinancialEvaluator",
     "GenerationLatencyStreamer",
     "MathEvaluator",
+    "OpenAIHttpEvaluator",
 ]

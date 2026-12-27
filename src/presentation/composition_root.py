@@ -16,7 +16,9 @@ from src.application.usecases.train_model_usecase import TrainModelUseCase
 from src.application.usecases.train_pipeline import TrainPipelineUsecase
 from src.domain.interfaces.compute_provider import IComputeProvider
 from src.domain.interfaces.config_loader import ConfigLoaderBase
+from src.domain.interfaces.run_tracker import IRunTracker
 from src.domain.schemas.config_schema import ExperimentConfig
+from src.infrastructure.evaluation.openai_http_evaluator import OpenAIHttpEvaluator
 from src.infrastructure.factories.compute_factory import ComputeProviderFactory
 from src.infrastructure.factories.dataset_factory import DatasetLoaderFactory
 from src.infrastructure.factories.evaluator_factory import EvaluatorFactory
@@ -114,3 +116,30 @@ def build_remote_usecases(
     submit_usecase = SubmitRemoteJobUseCase(compute_provider=provider)
     sync_usecase = SyncRemoteJobUseCase(compute_provider=provider)
     return submit_usecase, sync_usecase, provider
+
+
+def build_endpoint_eval_usecase(
+    config: ExperimentConfig,
+    endpoint_url: str,
+    model_name: str | None = None,
+    api_key: str | None = None,
+    timeout_seconds: float = 120.0,
+) -> tuple[EvaluateModelUseCase, DatasetLoaderFactory, IRunTracker]:
+    """Assemble dependencies for standalone evaluation against an OpenAI-compatible HTTP endpoint."""
+    evaluator = OpenAIHttpEvaluator(
+        base_url=endpoint_url,
+        model_name=model_name,
+        api_key=api_key,
+        timeout_seconds=timeout_seconds,
+    )
+    eval_usecase = EvaluateModelUseCase(evaluator=evaluator)
+    dataset_factory = DatasetLoaderFactory()
+
+    base_outputs_dir = Path(config.artifact.output_dir).parent
+    if not str(base_outputs_dir) or str(base_outputs_dir) == ".":
+        base_outputs_dir = Path("outputs")
+    run_tracker = RunTrackerFactory.get_tracker(
+        "filesystem",
+        base_outputs_dir=base_outputs_dir,
+    )
+    return eval_usecase, dataset_factory, run_tracker

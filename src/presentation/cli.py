@@ -16,6 +16,7 @@ from src.domain.exceptions import DomainError
 from src.infrastructure.config.yaml_loader import YamlConfigLoader
 from src.infrastructure.logging import setup_logging
 from src.presentation.handlers import (
+    handle_endpoint_eval_action,
     handle_merge_action,
     handle_model_registry_action,
     handle_pipeline_action,
@@ -57,6 +58,30 @@ def parse_args(args: Sequence[str] | None = None) -> argparse.Namespace:
         "--eval-only",
         action="store_true",
         help="Skip training and run standalone evaluation on the existing saved model artifacts",
+    )
+    parser.add_argument(
+        "--eval-endpoint",
+        type=str,
+        default=None,
+        help="Evaluate a running OpenAI-compatible HTTP server (e.g. 'http://localhost:8000/v1') instead of loading a local model",
+    )
+    parser.add_argument(
+        "--eval-model",
+        type=str,
+        default=None,
+        help="Served model name override for --eval-endpoint (defaults to GET /v1/models)",
+    )
+    parser.add_argument(
+        "--eval-api-key",
+        type=str,
+        default=None,
+        help="Optional Bearer API key for --eval-endpoint (falls back to EVAL_API_KEY env var)",
+    )
+    parser.add_argument(
+        "--eval-timeout",
+        type=float,
+        default=120.0,
+        help="Per-request timeout in seconds for --eval-endpoint",
     )
     parser.add_argument(
         "--merging-only",
@@ -195,6 +220,9 @@ def run_cli(
 
         if args.register_only:
             return handle_model_registry_action(config, presenter=presenter)
+
+        if args.eval_endpoint:
+            return handle_endpoint_eval_action(args, config=config, presenter=presenter)
 
         return handle_pipeline_action(
             config=config,
